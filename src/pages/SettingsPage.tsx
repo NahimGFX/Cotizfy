@@ -15,12 +15,12 @@ import {
 import { switchLanguage } from "../i18n";
 import { checkDatabase } from "../services/api";
 import { useTheme } from "../context/ThemeContext";
-import type { ThemeMode } from "../../electron/preload/types";
+import type { ColorPalette, ThemeMode } from "../../electron/preload/types";
 import { PageHeader } from "../components/common/PageHeader";
 
 export const SettingsPage: React.FC = () => {
   const { t, i18n } = useTranslation();
-  const { theme, effectiveTheme, setTheme } = useTheme();
+  const { theme, effectiveTheme, setTheme, palette, setPalette } = useTheme();
   const [dbStatus, setDbStatus] = useState<{
     connected: boolean;
     message?: string;
@@ -28,6 +28,7 @@ export const SettingsPage: React.FC = () => {
   const [checking, setChecking] = useState<boolean>(false);
   const [savedLangNotice, setSavedLangNotice] = useState<boolean>(false);
   const [savedThemeNotice, setSavedThemeNotice] = useState<boolean>(false);
+  const [savedPaletteNotice, setSavedPaletteNotice] = useState<boolean>(false);
 
   const testDb = async () => {
     setChecking(true);
@@ -63,6 +64,13 @@ export const SettingsPage: React.FC = () => {
         <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 rounded-lg text-sm flex items-center space-x-2 animate-fadeIn">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           <span>{t("settings.appearance.changedNotification")}</span>
+        </div>
+      )}
+
+      {savedPaletteNotice && (
+        <div className="flex items-center space-x-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+          <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+          <span>{t("settings.appearance.paletteChanged")}</span>
         </div>
       )}
 
@@ -181,6 +189,79 @@ export const SettingsPage: React.FC = () => {
               </p>
             </div>
           </button>
+        </div>
+      </div>
+
+      <div className="surface-card space-y-4 p-6 transition-colors">
+        <div className="border-b border-slate-100 pb-3 dark:border-slate-800">
+          <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+            {t("settings.appearance.paletteTitle")}
+          </h3>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            {t("settings.appearance.paletteDescription")}
+          </p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(
+            [
+              [
+                "classic",
+                t("settings.appearance.paletteClassic"),
+                [
+                  "#0d9488",
+                  "#2563eb",
+                  "#f59e0b",
+                  "#8b5cf6",
+                  "#ec4899",
+                  "#14b8a6",
+                ],
+              ],
+              [
+                "bolton",
+                "Bolton",
+                [
+                  "#1032CF",
+                  "#E06D22",
+                  "#141414",
+                  "#5771E8",
+                  "#F29C63",
+                  "#6B6B6B",
+                ],
+              ],
+            ] as [ColorPalette, string, string[]][]
+          ).map(([id, label, colors]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={palette === id}
+              onClick={() => {
+                setPalette(id);
+                setSavedPaletteNotice(true);
+                setTimeout(() => setSavedPaletteNotice(false), 2500);
+              }}
+              className="palette-choice rounded-xl border p-4 text-left transition"
+            >
+              <span className="flex items-center justify-between">
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {label}
+                </span>
+                <span className="text-xs text-slate-500">
+                  {palette === id
+                    ? t("settings.appearance.paletteSelected")
+                    : ""}
+                </span>
+              </span>
+              <span className="mt-3 flex gap-2">
+                {colors.map((color) => (
+                  <span
+                    key={color}
+                    className="h-7 flex-1 rounded-md"
+                    style={{ backgroundColor: color }}
+                  />
+                ))}
+              </span>
+            </button>
+          ))}
         </div>
       </div>
 

@@ -1,19 +1,32 @@
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pencil, Plus, Search, Trash2, Users } from "lucide-react";
+import { Filter, Pencil, Plus, Search, Trash2, Users, X } from "lucide-react";
 import type { SupplierRecord } from "../../electron/preload/types";
 import { api } from "../services/api";
 import { PageHeader } from "../components/common/PageHeader";
+import { EmptyState } from "../components/common/EmptyState";
+import { ModalDialog } from "../components/common/ModalDialog";
 
 export const SuppliersPage: React.FC = () => {
   const { t } = useTranslation();
   const [suppliers, setSuppliers] = useState<SupplierRecord[]>([]);
   const [editing, setEditing] = useState<SupplierRecord | null>(null);
+  const [editDraft, setEditDraft] = useState({
+    name: "",
+    contact: "",
+    email: "",
+    phone: "",
+  });
+  const [editError, setEditError] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
   const [name, setName] = useState("");
   const [contact, setContact] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
+  const [projectFilter, setProjectFilter] = useState<
+    "all" | "assigned" | "unassigned"
+  >("all");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -44,7 +57,6 @@ export const SuppliersPage: React.FC = () => {
     setError("");
     try {
       const result = await api.saveSupplier({
-        id: editing?.id,
         name,
         contact,
         email,
@@ -64,11 +76,37 @@ export const SuppliersPage: React.FC = () => {
   };
   const edit = (supplier: SupplierRecord) => {
     setEditing(supplier);
-    setName(supplier.name);
-    setContact(supplier.contact || "");
-    setEmail(supplier.email || "");
-    setPhone(supplier.phone || "");
-    setError("");
+    setEditDraft({
+      name: supplier.name,
+      contact: supplier.contact || "",
+      email: supplier.email || "",
+      phone: supplier.phone || "",
+    });
+    setEditError("");
+  };
+  const closeEdit = () => {
+    if (editSaving) return;
+    setEditing(null);
+    setEditError("");
+  };
+  const saveEdit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!editing || editSaving) return;
+    setEditSaving(true);
+    setEditError("");
+    try {
+      const result = await api.saveSupplier({ id: editing.id, ...editDraft });
+      if (!result.success) {
+        setEditError(result.error || t("common.error"));
+        return;
+      }
+      setEditing(null);
+      await load();
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : t("common.error"));
+    } finally {
+      setEditSaving(false);
+    }
   };
   const remove = async (supplier: SupplierRecord) => {
     if (!window.confirm(t("suppliers.deleteConfirm", { name: supplier.name })))
@@ -78,19 +116,27 @@ export const SuppliersPage: React.FC = () => {
     await load();
   };
 
-  const filteredSuppliers = suppliers.filter((supplier) =>
-    [
-      supplier.name,
-      supplier.contact,
-      supplier.email,
-      supplier.phone,
-      ...supplier.projects.map((project) => project.name),
-    ]
-      .filter(Boolean)
-      .some((value) =>
-        value!.toLocaleLowerCase().includes(searchTerm.toLocaleLowerCase()),
-      ),
-  );
+  const filteredSuppliers = suppliers.filter((supplier) => {
+    const matchesProject =
+      projectFilter === "all" ||
+      (projectFilter === "assigned"
+        ? supplier.projects.length > 0
+        : supplier.projects.length === 0);
+    return (
+      matchesProject &&
+      [
+        supplier.name,
+        supplier.contact,
+        supplier.email,
+        supplier.phone,
+        ...supplier.projects.map((project) => project.name),
+      ]
+        .filter(Boolean)
+        .some((value) =>
+          value!.toLocaleLowerCase().includes(searchTerm.toLocaleLowerCase()),
+        )
+    );
+  });
   const input = "control w-full px-3 py-2.5 text-sm";
 
   return (
@@ -153,19 +199,8 @@ export const SuppliersPage: React.FC = () => {
             <Plus className="h-4 w-4" />
             {saving
               ? t("common.loading")
-              : editing
-                ? t("common.save")
-                : t("suppliers.add")}
+              : t("suppliers.add")}
           </button>
-          {editing && (
-            <button
-              type="button"
-              onClick={reset}
-              className="min-h-10 rounded-lg border border-slate-200 px-3 text-sm text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              {t("common.cancel")}
-            </button>
-          )}
         </div>
         {error && (
           <p role="alert" className="text-sm text-red-600 md:col-span-full">
@@ -175,10 +210,87 @@ export const SuppliersPage: React.FC = () => {
       </form>
 
       <section
+        className="grid gap-3 sm:grid-cols-3"
+        aria-label={t("suppliers.overview")}
+      >
+        {[
+          [t("suppliers.total"), suppliers.length],
+          [
+            t("suppliers.assigned"),
+            suppliers.filter((supplier) => supplier.projects.length > 0).length,
+          ],
+          [
+            t("suppliers.unassigned"),
+            suppliers.filter((supplier) => supplier.projects.length === 0)
+              .length,
+          ],
+        ].map(([label, value]) => (
+          <article
+            key={label}
+            className="surface-card flex items-center justify-between p-4"
+          >
+            <p className="text-xs font-semibold text-slate-500">{label}</p>
+            <p className="text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
+              {value}
+            </p>
+          </article>
+        ))}
+      </section>
+      {editing && (
+        <ModalDialog
+          title={`${t("common.edit")}: ${editing.name}`}
+          onClose={closeEdit}
+          width="lg"
+        >
+          <form onSubmit={(event) => void saveEdit(event)} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              {([
+                ["name", t("suppliers.name"), true],
+                ["contact", t("suppliers.contact"), false],
+                ["email", t("suppliers.email"), false],
+                ["phone", t("suppliers.phone"), false],
+              ] as const).map(([key, label, required]) => (
+                <label key={key} className="block text-xs font-medium text-slate-500">
+                  {label}
+                  <input
+                    className={`${input} mt-1.5`}
+                    required={required}
+                    minLength={required ? 2 : undefined}
+                    maxLength={200}
+                    type={key === "email" ? "email" : "text"}
+                    value={editDraft[key]}
+                    onChange={(event) =>
+                      setEditDraft((draft) => ({
+                        ...draft,
+                        [key]: event.target.value,
+                      }))
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+            {editError && (
+              <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">
+                {editError}
+              </p>
+            )}
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
+              <button type="button" onClick={closeEdit} className="action-secondary">
+                {t("common.cancel")}
+              </button>
+              <button type="submit" disabled={editSaving} className="action-primary disabled:opacity-50">
+                {editSaving ? t("common.loading") : t("common.save")}
+              </button>
+            </div>
+          </form>
+        </ModalDialog>
+      )}
+
+      <section
         className="surface-card overflow-hidden"
         aria-label={t("suppliers.title")}
       >
-        <div className="border-b border-slate-200 p-3 dark:border-slate-800">
+        <div className="space-y-3 border-b border-slate-200 p-3 dark:border-slate-800">
           <div className="relative">
             <Search
               aria-hidden="true"
@@ -195,6 +307,36 @@ export const SuppliersPage: React.FC = () => {
               })}
               className="control w-full py-2 pl-9 pr-3 text-sm"
             />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm("")}
+                aria-label={t("common.clearSearch")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+          <div
+            className="flex flex-wrap items-center gap-2"
+            aria-label={t("suppliers.projectFilter")}
+          >
+            <Filter className="h-4 w-4 text-slate-400" />
+            {(["all", "assigned", "unassigned"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setProjectFilter(value)}
+                aria-pressed={projectFilter === value}
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${projectFilter === value ? "bg-teal-700 text-white dark:bg-teal-600" : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"}`}
+              >
+                {t(`suppliers.filters.${value}`)}
+              </button>
+            ))}
+            <span className="ml-auto text-xs text-slate-400">
+              {filteredSuppliers.length} / {suppliers.length}
+            </span>
           </div>
         </div>
         {loading ? (
@@ -258,13 +400,17 @@ export const SuppliersPage: React.FC = () => {
             ))}
           </div>
         ) : (
-          <p className="p-10 text-center text-sm text-slate-500">
-            {suppliers.length
-              ? t("suppliers.noSearchResults", {
-                  defaultValue: "No suppliers match your search.",
-                })
-              : t("suppliers.empty")}
-          </p>
+          <EmptyState
+            compact
+            icon={Users}
+            title={
+              suppliers.length
+                ? t("suppliers.noSearchResults", {
+                    defaultValue: "No suppliers match your search.",
+                  })
+                : t("suppliers.empty")
+            }
+          />
         )}
       </section>
     </div>

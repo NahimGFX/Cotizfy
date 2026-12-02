@@ -8,6 +8,8 @@ import {
   Settings,
   Scale,
   ChevronRight,
+  Archive,
+  Calculator,
 } from "lucide-react";
 
 interface SidebarProps {
@@ -25,15 +27,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: "dashboard", label: t("nav.dashboard"), icon: LayoutDashboard },
     { id: "projects", label: t("nav.projects"), icon: FolderKanban },
     { id: "suppliers", label: t("nav.suppliers"), icon: Users },
+    { id: "inventory", label: t("nav.inventory"), icon: Archive },
+    { id: "quoter", label: t("nav.quoter"), icon: Calculator },
     { id: "compare", label: t("nav.compare"), icon: GitCompareArrows },
     { id: "settings", label: t("nav.settings"), icon: Settings },
   ];
 
   return (
-    <aside className="app-sidebar flex w-[236px] shrink-0 flex-col border-r border-slate-200 bg-white text-slate-900 transition-colors dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100">
+    <aside className="app-sidebar flex w-[248px] shrink-0 flex-col border-r text-slate-900 transition-colors dark:text-slate-100">
       {/* Brand */}
       <div className="app-sidebar-brand flex h-[72px] items-center gap-3 border-b border-slate-200 px-5 dark:border-slate-800">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-600 text-white shadow-sm shadow-teal-900/15 dark:bg-teal-500 dark:text-slate-950">
+        <div className="app-sidebar-logo flex h-10 w-10 items-center justify-center rounded-xl">
           <Scale className="h-5 w-5" />
         </div>
         <div>
@@ -66,16 +70,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
               title={item.label}
               className={`app-nav-item group relative mb-1 flex w-full items-center gap-3 rounded-xl px-3 py-[11px] text-left text-[13px] font-medium transition-all duration-150 focus-visible:outline-teal-500 ${
                 isActive
-                  ? "bg-teal-50 text-teal-800 shadow-sm dark:bg-teal-950/60 dark:text-teal-300"
+                  ? "font-semibold"
                   : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900 dark:hover:text-slate-100"
               }`}
             >
               <Icon
-                className={`h-[18px] w-[18px] shrink-0 ${isActive ? "text-teal-700 dark:text-teal-300" : "text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300"}`}
+                className={`app-nav-icon h-[18px] w-[18px] shrink-0 ${isActive ? "" : "text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300"}`}
               />
               <span className="app-nav-label flex-1">{item.label}</span>
               {isActive && (
-                <ChevronRight className="app-nav-chevron h-4 w-4 text-teal-700 dark:text-teal-300" />
+                <ChevronRight className="app-nav-chevron h-4 w-4" />
               )}
             </button>
           );

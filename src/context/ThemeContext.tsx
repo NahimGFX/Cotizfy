@@ -5,15 +5,35 @@ import React, {
   useState,
   useMemo,
 } from "react";
-import type { ThemeMode } from "../../electron/preload/types";
+import type { ColorPalette, ThemeMode } from "../../electron/preload/types";
 import { getStoredTheme, persistTheme } from "../services/api";
+import { api } from "../services/api";
 
 const THEME_STORAGE_KEY = "cotizfy_theme";
+const PALETTE_STORAGE_KEY = "cotizfy_palette";
+const DATA_PALETTES: Record<ColorPalette, string[]> = {
+  classic: [
+    "#0d9488",
+    "#2563eb",
+    "#f59e0b",
+    "#8b5cf6",
+    "#ec4899",
+    "#14b8a6",
+    "#f97316",
+    "#64748b",
+    "#84cc16",
+    "#06b6d4",
+  ],
+  bolton: ["#1032CF", "#E06D22"],
+};
 
 interface ThemeContextType {
   theme: ThemeMode;
   effectiveTheme: "light" | "dark";
+  palette: ColorPalette;
+  dataColors: string[];
   setTheme: (theme: ThemeMode) => void;
+  setPalette: (palette: ColorPalette) => void;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
@@ -37,6 +57,13 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
     }
     return false;
   });
+  const [palette, setPaletteState] = useState<ColorPalette>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem(PALETTE_STORAGE_KEY);
+      if (saved === "classic" || saved === "bolton") return saved;
+    }
+    return "classic";
+  });
 
   // Calculate actual rendered theme
   const effectiveTheme: "light" | "dark" = useMemo(() => {
@@ -55,6 +82,10 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, [effectiveTheme]);
 
+  useEffect(() => {
+    document.documentElement.dataset.palette = palette;
+  }, [palette]);
+
   // Listen to OS system color-scheme changes
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
@@ -66,6 +97,18 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
 
     mediaQuery.addEventListener("change", handleChange);
     return () => mediaQuery.removeEventListener("change", handleChange);
+  }, []);
+
+  useEffect(() => {
+    api
+      .getAppPalette()
+      .then((stored) => {
+        if (stored === "classic" || stored === "bolton") {
+          setPaletteState(stored);
+          localStorage.setItem(PALETTE_STORAGE_KEY, stored);
+        }
+      })
+      .catch((err) => console.warn("Could not load app color palette:", err));
   }, []);
 
   // Sync preference with SQLite on startup
@@ -94,8 +137,25 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
     });
   };
 
+  const setPalette = (newPalette: ColorPalette) => {
+    setPaletteState(newPalette);
+    localStorage.setItem(PALETTE_STORAGE_KEY, newPalette);
+    api.setAppPalette(newPalette).catch((err) => {
+      console.warn("Failed to persist color palette in SQLite:", err);
+    });
+  };
+
   return (
-    <ThemeContext.Provider value={{ theme, effectiveTheme, setTheme }}>
+    <ThemeContext.Provider
+      value={{
+        theme,
+        effectiveTheme,
+        palette,
+        dataColors: DATA_PALETTES[palette],
+        setTheme,
+        setPalette,
+      }}
+    >
       {children}
     </ThemeContext.Provider>
   );

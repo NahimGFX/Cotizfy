@@ -25,6 +25,7 @@ import {
 } from "recharts";
 import type { ProjectBudgetItem } from "../../../electron/preload/types";
 import { api } from "../../services/api";
+import { useTheme } from "../../context/ThemeContext";
 import {
   calculateFinancialAnalysis,
   type PartDistribution,
@@ -48,19 +49,6 @@ interface FilterOption {
   label: string;
   secondary?: string;
 }
-
-const chartColors = [
-  "#0d9488",
-  "#2563eb",
-  "#f59e0b",
-  "#8b5cf6",
-  "#ec4899",
-  "#14b8a6",
-  "#f97316",
-  "#64748b",
-  "#84cc16",
-  "#06b6d4",
-];
 
 const MultiSelectFilter: React.FC<{
   label: string;
@@ -228,11 +216,15 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
   suppliers,
 }) => {
   const { t, i18n } = useTranslation();
+  const { dataColors, palette } = useTheme();
   const locale = i18n.language === "en" ? "en-US" : "es-EC";
   const [selectedSupplierIds, setSelectedSupplierIds] = useState<string[]>(() =>
     suppliers.map((supplier) => supplier.id),
   );
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>(() =>
+    items.map((item) => item.id),
+  );
+  const [selectedPieItemIds, setSelectedPieItemIds] = useState<string[]>(() =>
     items.map((item) => item.id),
   );
   const [exportingPdf, setExportingPdf] = useState(false);
@@ -259,6 +251,7 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
     supplierOptions.map((option) => option.id),
   );
   const previousItemIds = useRef(itemOptions.map((option) => option.id));
+  const previousPieItemIds = useRef(itemOptions.map((option) => option.id));
   useEffect(() => {
     const nextIds = supplierOptions.map((option) => option.id);
     const priorIds = previousSupplierIds.current;
@@ -285,6 +278,19 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
     });
     previousItemIds.current = nextIds;
   }, [itemOptions]);
+  useEffect(() => {
+    const nextIds = itemOptions.map((option) => option.id);
+    const priorIds = previousPieItemIds.current;
+    if (nextIds.join("\u0000") === priorIds.join("\u0000")) return;
+    setSelectedPieItemIds((current) => {
+      const wasAllSelected =
+        priorIds.length > 0 && priorIds.every((id) => current.includes(id));
+      return wasAllSelected
+        ? nextIds
+        : current.filter((id) => nextIds.includes(id));
+    });
+    previousPieItemIds.current = nextIds;
+  }, [itemOptions]);
 
   const analysis = useMemo(
     () =>
@@ -303,10 +309,22 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
   const money = (value: number | null) =>
     value === null ? "—" : formatCurrency(value, currency || "USD", locale);
   const chartWidth = Math.max(560, analysis.suppliers.length * 112);
+  const pieDistribution = useMemo(() => {
+    const selected = analysis.distribution.filter((part) =>
+      selectedPieItemIds.includes(part.itemId),
+    );
+    const pieTotal = selected.reduce((sum, part) => sum + part.total, 0);
+    return selected.map((part, index) => ({
+      ...part,
+      sharePercent: pieTotal > 0 ? (part.total / pieTotal) * 100 : 0,
+      color: dataColors[index % dataColors.length],
+    }));
+  }, [analysis.distribution, selectedPieItemIds, dataColors]);
 
   const resetFilters = () => {
     setSelectedSupplierIds(supplierOptions.map((option) => option.id));
     setSelectedItemIds(itemOptions.map((option) => option.id));
+    setSelectedPieItemIds(itemOptions.map((option) => option.id));
   };
 
   const exportPdf = async () => {
@@ -316,6 +334,7 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
       const result = await api.exportAnalysisPdf({
         projectName,
         currency: currency || "USD",
+        accentColor: dataColors[0],
         locale,
         generatedAt: new Date().toISOString(),
         selectedSuppliers: supplierOptions
@@ -365,6 +384,13 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
               : [];
           }),
         })),
+        pieDistribution: pieDistribution.map((part) => ({
+          itemNumber: part.itemNumber,
+          description: part.description,
+          total: part.total,
+          sharePercent: part.sharePercent,
+          color: part.color,
+        })),
         labels: {
           title: t("financial.pdfReportTitle"),
           generatedAt: t("financial.pdfGeneratedAt"),
@@ -388,6 +414,7 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
           participation: t("financial.columns.participation"),
           itemsQuoted: t("financial.columns.itemsQuoted"),
           itemComparison: t("compare.itemComparison"),
+          costDistribution: t("financial.costDistribution"),
           item: t("financial.pdfItem"),
           description: t("excel.description"),
           quantity: t("excel.quantity"),
@@ -493,6 +520,17 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
             options={supplierOptions}
             selectedIds={selectedSupplierIds}
             onChange={setSelectedSupplierIds}
+            locale={locale}
+          />
+          <MultiSelectFilter
+            label={t("financial.pieItems")}
+            allLabel={t("financial.allItems")}
+            searchPlaceholder={t("financial.searchItems")}
+            selectAllLabel={t("financial.selectAll")}
+            clearLabel={t("financial.clearSelection")}
+            options={itemOptions}
+            selectedIds={selectedPieItemIds}
+            onChange={setSelectedPieItemIds}
             locale={locale}
           />
           <MultiSelectFilter
@@ -621,10 +659,12 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
                               <Cell
                                 key={row.supplier.id}
                                 fill={
-                                  row.isCheapest
-                                    ? "#10b981"
-                                    : row.supplier.color ||
-                                      chartColors[index % chartColors.length]
+                                  palette === "bolton"
+                                    ? dataColors[index % dataColors.length]
+                                    : row.isCheapest
+                                      ? "#10b981"
+                                      : row.supplier.color ||
+                                        dataColors[index % dataColors.length]
                                 }
                               />
                             ))}
@@ -650,13 +690,14 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
                 </div>
                 <PieIcon className="h-4 w-4 shrink-0 text-violet-600 dark:text-violet-400" />
               </div>
-              {analysis.optimizedTotal > 0 && analysis.distribution.length ? (
+              {pieDistribution.length &&
+              pieDistribution.some((part) => part.total > 0) ? (
                 <div className="grid min-w-0 gap-2 md:grid-cols-[minmax(210px,0.9fr)_minmax(0,1.1fr)]">
                   <div className="h-[290px] min-w-0">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
                         <Pie
-                          data={analysis.distribution}
+                          data={pieDistribution}
                           dataKey="total"
                           nameKey="itemNumber"
                           cx="50%"
@@ -665,10 +706,10 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
                           minAngle={2}
                           paddingAngle={1}
                         >
-                          {analysis.distribution.map((part, index) => (
+                          {pieDistribution.map((part, index) => (
                             <Cell
                               key={part.itemId}
-                              fill={chartColors[index % chartColors.length]}
+                              fill={dataColors[index % dataColors.length]}
                               stroke="var(--bg-card)"
                               strokeWidth={2}
                             />
@@ -688,7 +729,7 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
                     </ResponsiveContainer>
                   </div>
                   <div className="max-h-[290px] min-w-0 space-y-1 overflow-y-auto pr-1">
-                    {analysis.distribution.map((part, index) => (
+                    {pieDistribution.map((part, index) => (
                       <div
                         key={part.itemId}
                         className="flex items-start justify-between gap-2 rounded-lg px-2.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/50"
@@ -699,7 +740,7 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
                             className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-sm"
                             style={{
                               backgroundColor:
-                                chartColors[index % chartColors.length],
+                                dataColors[index % dataColors.length],
                             }}
                           />
                           <div className="min-w-0">
@@ -772,7 +813,7 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {analysis.suppliers.map((row) => (
+                  {analysis.suppliers.map((row, index) => (
                     <tr
                       key={row.supplier.id}
                       className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/30"
@@ -783,7 +824,9 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
                             className="h-2.5 w-2.5 rounded-full"
                             style={{
                               backgroundColor:
-                                row.supplier.color || chartColors[0],
+                                palette === "bolton"
+                                  ? dataColors[index % dataColors.length]
+                                  : row.supplier.color || dataColors[0],
                             }}
                           />
                           <span className="font-semibold">

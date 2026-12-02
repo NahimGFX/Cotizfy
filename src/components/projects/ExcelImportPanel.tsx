@@ -35,17 +35,24 @@ export const ExcelImportPanel: React.FC<Props> = ({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [importedCount, setImportedCount] = useState<number | null>(null);
+  const [saveToInventoryOnImport, setSaveToInventoryOnImport] = useState(false);
+  const [inventorySaveMessage, setInventorySaveMessage] = useState("");
+  const [inventorySaveFailed, setInventorySaveFailed] = useState(false);
   const card = "surface-card text-slate-900 dark:text-slate-100";
   useEffect(() => {
     setSelection(null);
     setSupplierIds([]);
     setError("");
     setImportedCount(null);
+    setInventorySaveMessage("");
+    setInventorySaveFailed(false);
   }, [project.id]);
   const chooseFile = async () => {
     setBusy(true);
     setError("");
     setImportedCount(null);
+    setInventorySaveMessage("");
+    setInventorySaveFailed(false);
     try {
       const language = i18n.resolvedLanguage?.startsWith("en") ? "en" : "es";
       const [result, catalogResult] = await Promise.all([
@@ -153,6 +160,27 @@ export const ExcelImportPanel: React.FC<Props> = ({
       setImportedCount(
         result.data?.importedCount ?? selection.preview.rows.length,
       );
+      if (saveToInventoryOnImport) {
+        try {
+          const inventoryResult = await api.saveProjectItemsToInventory(
+            project.id,
+          );
+          const inventorySaved =
+            inventoryResult.success && Boolean(inventoryResult.data);
+          setInventorySaveMessage(
+            inventorySaved && inventoryResult.data
+              ? t("excel.inventorySaveResult", {
+                  count: inventoryResult.data.savedCount,
+                  skipped: inventoryResult.data.skippedCount,
+                })
+              : t("excel.inventorySaveFailed"),
+          );
+          setInventorySaveFailed(!inventorySaved);
+        } catch {
+          setInventorySaveMessage(t("excel.inventorySaveFailed"));
+          setInventorySaveFailed(true);
+        }
+      }
       setSelection(null);
       onImported();
     } catch (err) {
@@ -226,6 +254,13 @@ export const ExcelImportPanel: React.FC<Props> = ({
             <p className="mt-1 text-sm text-emerald-800 dark:text-emerald-200">
               {t("excel.successCount", { count: importedCount })}
             </p>
+            {inventorySaveMessage && (
+              <p
+                className={`mt-1 text-sm ${inventorySaveFailed ? "text-amber-800 dark:text-amber-200" : "text-emerald-800 dark:text-emerald-200"}`}
+              >
+                {inventorySaveMessage}
+              </p>
+            )}
           </div>
           <button
             type="button"
@@ -507,7 +542,22 @@ export const ExcelImportPanel: React.FC<Props> = ({
               )}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 p-4 dark:border-slate-800">
-              <p className="text-xs text-slate-500">{t("excel.confirmHint")}</p>
+              <div className="space-y-2">
+                <p className="text-xs text-slate-500">
+                  {t("excel.confirmHint")}
+                </p>
+                <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-600 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={saveToInventoryOnImport}
+                    onChange={(event) =>
+                      setSaveToInventoryOnImport(event.target.checked)
+                    }
+                    className="mt-0.5 accent-teal-600"
+                  />
+                  <span>{t("excel.alsoSaveInventory")}</span>
+                </label>
+              </div>
               <div className="flex gap-2">
                 <button
                   type="button"

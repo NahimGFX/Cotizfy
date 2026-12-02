@@ -1,6 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertCircle, FileSpreadsheet, GitCompareArrows } from "lucide-react";
+import {
+  AlertCircle,
+  Archive,
+  Download,
+  FileSpreadsheet,
+  GitCompareArrows,
+} from "lucide-react";
 import type {
   ProjectSummary,
   ProjectBudgetItem,
@@ -11,6 +17,7 @@ import { MatrixEditor } from "../components/projects/MatrixEditor";
 import { FinancialAnalyticsPanel } from "../components/compare/FinancialAnalyticsPanel";
 import { PageHeader } from "../components/common/PageHeader";
 import { api } from "../services/api";
+import { useTheme } from "../context/ThemeContext";
 import {
   calculatePriceComparison,
   type ComparisonSupplier,
@@ -28,16 +35,6 @@ interface ComparePageProps {
   onManageSuppliers: (project: ProjectSummary) => void;
   onImportComplete: () => void;
 }
-const colors = [
-  "#0d9488",
-  "#2563eb",
-  "#f59e0b",
-  "#8b5cf6",
-  "#ec4899",
-  "#14b8a6",
-  "#f97316",
-  "#64748b",
-];
 const card = "surface-card p-4";
 
 export const ComparePage: React.FC<ComparePageProps> = ({
@@ -48,6 +45,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
   onImportComplete,
 }) => {
   const { t, i18n } = useTranslation();
+  const { dataColors, palette } = useTheme();
   const [projectId, setProjectId] = useState(
     activeProjectId || projects[0]?.id || "",
   );
@@ -56,6 +54,10 @@ export const ComparePage: React.FC<ComparePageProps> = ({
   const [itemsLoading, setItemsLoading] = useState(false);
   const [itemsError, setItemsError] = useState("");
   const [reloadItems, setReloadItems] = useState(0);
+  const [savingInventory, setSavingInventory] = useState(false);
+  const [inventoryNotice, setInventoryNotice] = useState("");
+  const [exportNotice, setExportNotice] = useState("");
+  const [exportingExcel, setExportingExcel] = useState(false);
   useEffect(() => {
     if (
       activeProjectId &&
@@ -106,9 +108,12 @@ export const ComparePage: React.FC<ComparePageProps> = ({
       suppliers.map((supplier, index) => ({
         id: supplier.id,
         name: supplier.name,
-        color: supplier.color || colors[index % colors.length],
+        color:
+          palette === "bolton"
+            ? dataColors[index % dataColors.length]
+            : supplier.color || dataColors[index % dataColors.length],
       })),
-    [suppliers],
+    [suppliers, dataColors, palette],
   );
   const comparison = useMemo(
     () => calculatePriceComparison(items, comparisonSuppliers),
@@ -122,6 +127,109 @@ export const ComparePage: React.FC<ComparePageProps> = ({
   const importComplete = () => {
     setReloadItems((value) => value + 1);
     onImportComplete();
+  };
+
+  const saveMatrixToInventory = async () => {
+    if (!selectedProject || savingInventory) return;
+    setSavingInventory(true);
+    setInventoryNotice("");
+    try {
+      const result = await api.saveProjectItemsToInventory(selectedProject.id);
+      if (result.success && result.data) {
+        setInventoryNotice(
+          t("inventory.savedFromMatrix", {
+            count: result.data.savedCount,
+            skipped: result.data.skippedCount,
+          }),
+        );
+      } else {
+        setItemsError(result.error || t("inventory.saveMatrixError"));
+      }
+    } catch (error) {
+      setItemsError(
+        error instanceof Error ? error.message : t("inventory.saveMatrixError"),
+      );
+    } finally {
+      setSavingInventory(false);
+    }
+  };
+
+  const exportComparisonExcel = async () => {
+    if (!selectedProject || !comparison.items.length) return;
+    setExportingExcel(true);
+    setExportNotice("");
+    try {
+      const XLSX = await import("xlsx");
+      const headers = [
+        t("excel.itemNumber"),
+        t("excel.description"),
+        t("excel.quantity"),
+        t("excel.unit"),
+        ...comparisonSuppliers.flatMap((supplier) => [
+          `${supplier.name} · ${t("excel.unitPrice")}`,
+          `${supplier.name} · ${t("excel.totalPrice")}`,
+        ]),
+        t("compare.bestSupplier"),
+        t("compare.lowestPrice"),
+        t("compare.highestPrice"),
+        t("compare.priceDifference"),
+        t("compare.percentDifference"),
+      ];
+      const rows = comparison.items.map((entry) => [
+        entry.item.itemNumber,
+        entry.item.description,
+        entry.item.quantity,
+        entry.item.unit,
+        ...comparisonSuppliers.flatMap((supplier) => {
+          const quote = entry.quotes[supplier.id];
+          return [quote.unitPrice, quote.totalPrice].map((price) =>
+            price === null ? t("compare.noQuote") : price,
+          );
+        }),
+        entry.lowestSupplierIds.length
+          ? entry.lowestSupplierIds
+              .map(
+                (id) =>
+                  comparisonSuppliers.find((supplier) => supplier.id === id)
+                    ?.name,
+              )
+              .filter(Boolean)
+              .join(", ")
+          : t("compare.noQuote"),
+        entry.lowest,
+        entry.highest,
+        entry.spread,
+        entry.spreadPercent,
+      ]);
+      const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+      worksheet["!cols"] = headers.map((_, index) => ({
+        wch: index < 2 ? 28 : index < 4 ? 14 : 20,
+      }));
+      worksheet["!autofilter"] = {
+        ref: XLSX.utils.encode_range({
+          s: { r: 0, c: 0 },
+          e: { r: rows.length, c: headers.length - 1 },
+        }),
+      };
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Comparación");
+      const safeName = selectedProject.name
+        .normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9-_]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      XLSX.writeFile(workbook, `${safeName || "Cotizfy"}-comparacion.xlsx`);
+      setExportNotice(t("compare.excelExportSuccess"));
+      window.setTimeout(() => setExportNotice(""), 5000);
+    } catch (error) {
+      setExportNotice(
+        error instanceof Error
+          ? `${t("compare.excelExportError")} ${error.message}`
+          : t("compare.excelExportError"),
+      );
+    } finally {
+      setExportingExcel(false);
+    }
   };
 
   return (
@@ -168,6 +276,38 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                   </option>
                 ))}
               </select>
+              {selectedProject && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void saveMatrixToInventory()}
+                    disabled={
+                      savingInventory || itemsLoading || items.length === 0
+                    }
+                    className="inline-flex items-center gap-2 rounded-lg border border-indigo-200 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50 dark:border-indigo-900 dark:text-indigo-300 dark:hover:bg-indigo-950/40"
+                  >
+                    <Archive className="h-4 w-4" />
+                    {savingInventory
+                      ? t("inventory.savingMatrix")
+                      : t("inventory.saveMatrix")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={exportComparisonExcel}
+                    disabled={
+                      exportingExcel ||
+                      itemsLoading ||
+                      comparison.items.length === 0
+                    }
+                    className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-900 dark:text-emerald-300 dark:hover:bg-emerald-950/40"
+                  >
+                    <Download className="h-4 w-4" />
+                    {exportingExcel
+                      ? t("common.loading")
+                      : t("compare.exportExcel")}
+                  </button>
+                </div>
+              )}
             </div>
             {selectedProject && (
               <ExcelImportPanel
@@ -177,6 +317,22 @@ export const ComparePage: React.FC<ComparePageProps> = ({
               />
             )}
           </section>
+          {inventoryNotice && (
+            <p
+              role="status"
+              className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200"
+            >
+              {inventoryNotice}
+            </p>
+          )}
+          {exportNotice && (
+            <p
+              role="status"
+              className="text-sm text-emerald-700 dark:text-emerald-300"
+            >
+              {exportNotice}
+            </p>
+          )}
           {itemsError && (
             <div
               role="alert"

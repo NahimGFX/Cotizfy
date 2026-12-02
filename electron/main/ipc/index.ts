@@ -5,6 +5,7 @@ import path from "path";
 import { parseExcelMatrix, type ImportedBudgetRow } from "../excel";
 import { importExcelRows } from "../importer";
 import { analysisPdfReportSchema, buildAnalysisPdfHtml } from "../analysisPdf";
+import { buildQuotationPdfHtml } from "../quotationPdf";
 import { getPrismaClient, initDatabase } from "../db";
 import type {
   IpcResponse,
@@ -176,6 +177,32 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
       }
     },
   );
+
+  ipcMain.handle("app:getPalette", async () => {
+    try {
+      const setting = await getPrismaClient().appSetting.findUnique({
+        where: { key: "appPalette" },
+      });
+      return setting?.value === "bolton" ? "bolton" : "classic";
+    } catch {
+      return "classic";
+    }
+  });
+
+  ipcMain.handle("app:setPalette", async (_event, palette: unknown) => {
+    if (palette !== "classic" && palette !== "bolton") return false;
+    try {
+      await getPrismaClient().appSetting.upsert({
+        where: { key: "appPalette" },
+        update: { value: palette },
+        create: { key: "appPalette", value: palette },
+      });
+      return true;
+    } catch (error) {
+      console.error("Failed to save color palette:", error);
+      return false;
+    }
+  });
 
   // DB Connection check
   ipcMain.handle("db:checkConnection", async () => {
@@ -884,6 +911,442 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
           error instanceof Error
             ? error.message
             : "Failed to read project items.",
+      };
+    }
+  });
+
+  const formatInventoryItem = (item: {
+    id: string;
+    itemNumber: string | null;
+    name: string;
+    description: string | null;
+    unit: string;
+    unitPrice: number;
+    currency: string;
+    sourceBudgetItemId: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+  }) => ({
+    ...item,
+    createdAt: item.createdAt.toISOString(),
+    updatedAt: item.updatedAt.toISOString(),
+  });
+
+  ipcMain.handle("inventory:getAll", async () => {
+    try {
+      const items = await getPrismaClient().inventoryItem.findMany({
+        orderBy: [{ name: "asc" }, { createdAt: "desc" }],
+      });
+      return { success: true, data: items.map(formatInventoryItem) };
+    } catch (error) {
+      return {
+        success: false,
+        error:
+          error instanceof Error ? error.message : "Failed to load inventory.",
+      };
+    }
+  });
+
+  ipcMain.handle("inventory:save", async (_event, data: unknown) => {
+    try {
+      if (!data || typeof data !== "object")
+        throw new Error("Invalid inventory item.");
+      const input = data as {
+        id?: unknown;
+        itemNumber?: unknown;
+        name?: unknown;
+        description?: unknown;
+        unit?: unknown;
+        unitPrice?: unknown;
+        currency?: unknown;
+      };
+      if (
+        typeof input.name !== "string" ||
+        input.name.trim().length < 2 ||
+        input.name.length > 300 ||
+        typeof input.unit !== "string" ||
+        !input.unit.trim() ||
+        input.unit.length > 80 ||
+        typeof input.unitPrice !== "number" ||
+        !Number.isFinite(input.unitPrice) ||
+        input.unitPrice < 0 ||
+        typeof input.currency !== "string" ||
+        !/^[A-Z]{3}$/.test(input.currency) ||
+        (input.itemNumber !== undefined &&
+          typeof input.itemNumber !== "string") ||
+        (input.description !== undefined &&
+          typeof input.description !== "string") ||
+        (input.id !== undefined && typeof input.id !== "string")
+      ) {
+        throw new Error("Enter a name, unit, and non-negative unit price.");
+      }
+      const values = {
+        itemNumber:
+          typeof input.itemNumber === "string" && input.itemNumber.trim()
+            ? input.itemNumber.trim().slice(0, 120)
+            : null,
+        name: input.name.trim(),
+        description:
+          typeof input.description === "string" && input.description.trim()
+            ? input.description.trim().slice(0, 2000)
+            : null,
+        unit: input.unit.trim(),
+        unitPrice: input.unitPrice,
+        currency: input.currency,
+      };
+      const saved = input.id
+        ? await getPrismaClient().inventoryItem.update({
+            where: { id: input.id },
+            data: values,
+          })
+        : await getPrismaClient().inventoryItem.create({ data: values });
+      return { success: true, data: formatInventoryItem(saved) };
+    } catch (error) {
+      return {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : "Failed to save inventory item.",
+      };
+    }
+  });
+
+  ipcMain.handle("inventory:delete", async (_event, id: string) => {
+    try {
+      const result = await getPrismaClient().inventoryItem.deleteMany({
+        where: { id },
+      });
+      if (!result.count) throw new Error("Inventory item not found.");
+      return { success: true, data: true };
+    } catch (error) {
+      return {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : "Failed to delete inventory item.",
+      };
+    }
+  });
+
+  ipcMain.handle(
+    "inventory:saveFromProject",
+    async (_event, projectId: string) => {
+      try {
+        if (typeof projectId !== "string" || !projectId)
+          throw new Error("Select a project first.");
+        const prisma = getPrismaClient();
+        const project = await prisma.project.findUnique({
+          where: { id: projectId },
+          select: { currency: true },
+        });
+        if (!project) throw new Error("Project not found.");
+        const sourceItems = await prisma.budgetItem.findMany({
+          where: { projectId },
+          include: { quotes: true },
+        });
+        let savedCount = 0;
+        let skippedCount = 0;
+        await prisma.$transaction(async (tx) => {
+          for (const item of sourceItems) {
+            const validPrices = item.quotes
+              .filter(
+                (quote) =>
+                  Number.isFinite(quote.unitPrice) &&
+                  quote.unitPrice >= 0 &&
+                  !quote.notes?.includes("Empty unit price"),
+              )
+              .map((quote) => quote.unitPrice);
+            if (!validPrices.length) {
+              skippedCount += 1;
+              continue;
+            }
+            const unitPrice = Math.min(...validPrices);
+            await tx.inventoryItem.upsert({
+              where: { sourceBudgetItemId: item.id },
+              update: {
+                itemNumber: item.itemNumber,
+                name: item.description,
+                description: item.description,
+                unit: item.unit,
+                unitPrice,
+                currency: project.currency,
+              },
+              create: {
+                sourceBudgetItemId: item.id,
+                itemNumber: item.itemNumber,
+                name: item.description,
+                description: item.description,
+                unit: item.unit,
+                unitPrice,
+                currency: project.currency,
+              },
+            });
+            savedCount += 1;
+          }
+        });
+        return { success: true, data: { savedCount, skippedCount } };
+      } catch (error) {
+        return {
+          success: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : "Could not save project items to inventory.",
+        };
+      }
+    },
+  );
+
+  ipcMain.handle("quotations:getAll", async () => {
+    try {
+      const quotations = await getPrismaClient().quotation.findMany({
+        orderBy: { updatedAt: "desc" },
+        include: { lines: { orderBy: { orderIndex: "asc" } } },
+      });
+      return {
+        success: true,
+        data: quotations.map((quotation) => ({
+          ...quotation,
+          createdAt: quotation.createdAt.toISOString(),
+          updatedAt: quotation.updatedAt.toISOString(),
+        })),
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error:
+          error instanceof Error ? error.message : "Failed to load quotations.",
+      };
+    }
+  });
+
+  ipcMain.handle(
+    "quotations:exportPdf",
+    async (_event, quotationId: unknown, language: unknown) => {
+      let pdfWindow: BrowserWindow | null = null;
+      try {
+        if (
+          typeof quotationId !== "string" ||
+          !quotationId.trim() ||
+          (language !== "es" && language !== "en")
+        ) {
+          throw new Error("Invalid quotation PDF request.");
+        }
+        const quotation = await getPrismaClient().quotation.findUnique({
+          where: { id: quotationId },
+          include: { lines: { orderBy: { orderIndex: "asc" } } },
+        });
+        if (!quotation) throw new Error("Quotation not found.");
+        if (!quotation.lines.length)
+          throw new Error("Add at least one item before exporting this quotation.");
+
+        const safeName =
+          quotation.name
+            .normalize("NFKD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/[^a-zA-Z0-9-_]+/g, "-")
+            .replace(/^-+|-+$/g, "") || "Cotizfy";
+        const saveResult = await dialog.showSaveDialog(mainWindow, {
+          title: language === "es" ? "Guardar cotización en PDF" : "Save quotation as PDF",
+          defaultPath: path.join(
+            app.getPath("documents"),
+            `${safeName}-${language === "es" ? "cotizacion" : "quotation"}.pdf`,
+          ),
+          buttonLabel: language === "es" ? "Guardar PDF" : "Save PDF",
+          filters: [{ name: "PDF", extensions: ["pdf"] }],
+        });
+        if (saveResult.canceled || !saveResult.filePath)
+          return { success: true, data: { saved: false } };
+
+        pdfWindow = new BrowserWindow({
+          show: false,
+          width: 900,
+          height: 1200,
+          webPreferences: {
+            contextIsolation: true,
+            nodeIntegration: false,
+            sandbox: true,
+          },
+        });
+        const html = buildQuotationPdfHtml(
+          {
+            ...quotation,
+            createdAt: quotation.createdAt.toISOString(),
+            updatedAt: quotation.updatedAt.toISOString(),
+          },
+          language,
+        );
+        await pdfWindow.loadURL(
+          `data:text/html;charset=utf-8,${encodeURIComponent(html)}`,
+        );
+        const pdf = await pdfWindow.webContents.printToPDF({
+          pageSize: "A4",
+          landscape: false,
+          printBackground: true,
+          margins: { top: 0.55, bottom: 0.55, left: 0.5, right: 0.5 },
+        });
+        await fs.promises.writeFile(saveResult.filePath, pdf);
+        return { success: true, data: { saved: true } };
+      } catch (error) {
+        console.error("Failed to export quotation PDF:", error);
+        return {
+          success: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : "Could not export the quotation PDF.",
+        };
+      } finally {
+        if (pdfWindow && !pdfWindow.isDestroyed()) pdfWindow.close();
+      }
+    },
+  );
+
+  ipcMain.handle("quotations:save", async (_event, rawData: unknown) => {
+    try {
+      if (!rawData || typeof rawData !== "object")
+        throw new Error("Invalid quotation.");
+      const data = rawData as {
+        id?: unknown;
+        name?: unknown;
+        client?: unknown;
+        currency?: unknown;
+        notes?: unknown;
+        lines?: unknown;
+      };
+      if (
+        typeof data.name !== "string" ||
+        data.name.trim().length < 2 ||
+        data.name.length > 200 ||
+        typeof data.currency !== "string" ||
+        !/^[A-Z]{3}$/.test(data.currency) ||
+        !Array.isArray(data.lines) ||
+        data.lines.length < 1 ||
+        data.lines.length > 1000 ||
+        (data.id !== undefined && typeof data.id !== "string") ||
+        (data.client !== undefined && typeof data.client !== "string") ||
+        (data.notes !== undefined && typeof data.notes !== "string")
+      ) {
+        throw new Error(
+          "Enter a quotation name, currency, and at least one item.",
+        );
+      }
+      const lines = data.lines.map((rawLine) => {
+        if (!rawLine || typeof rawLine !== "object")
+          throw new Error("Invalid quotation line.");
+        const line = rawLine as Record<string, unknown>;
+        if (
+          (line.inventoryItemId !== null &&
+            line.inventoryItemId !== undefined &&
+            typeof line.inventoryItemId !== "string") ||
+          (line.itemNumber !== null &&
+            line.itemNumber !== undefined &&
+            typeof line.itemNumber !== "string") ||
+          typeof line.description !== "string" ||
+          !line.description.trim() ||
+          typeof line.unit !== "string" ||
+          !line.unit.trim() ||
+          typeof line.quantity !== "number" ||
+          !Number.isFinite(line.quantity) ||
+          line.quantity <= 0 ||
+          typeof line.unitPrice !== "number" ||
+          !Number.isFinite(line.unitPrice) ||
+          line.unitPrice < 0
+        ) {
+          throw new Error(
+            "Quotation quantities and prices must be valid numbers.",
+          );
+        }
+        return {
+          inventoryItemId:
+            typeof line.inventoryItemId === "string"
+              ? line.inventoryItemId
+              : null,
+          itemNumber:
+            typeof line.itemNumber === "string" ? line.itemNumber : null,
+          description: line.description.trim().slice(0, 2000),
+          unit: line.unit.trim().slice(0, 80),
+          quantity: line.quantity,
+          unitPrice: line.unitPrice,
+          totalPrice: line.quantity * line.unitPrice,
+        };
+      });
+      const inventoryIds = lines
+        .map((line) => line.inventoryItemId)
+        .filter((id): id is string => id !== null);
+      const saved = await getPrismaClient().$transaction(async (tx) => {
+        if (inventoryIds.length) {
+          const found = await tx.inventoryItem.count({
+            where: { id: { in: inventoryIds } },
+          });
+          if (found !== new Set(inventoryIds).size)
+            throw new Error(
+              "One or more selected inventory items no longer exist.",
+            );
+        }
+        const values = {
+          name: data.name.trim(),
+          client:
+            typeof data.client === "string" && data.client.trim()
+              ? data.client.trim().slice(0, 200)
+              : null,
+          currency: data.currency,
+          notes:
+            typeof data.notes === "string" && data.notes.trim()
+              ? data.notes.trim().slice(0, 4000)
+              : null,
+        };
+        const quotation = data.id
+          ? await tx.quotation.update({ where: { id: data.id }, data: values })
+          : await tx.quotation.create({ data: values });
+        await tx.quotationLine.deleteMany({
+          where: { quotationId: quotation.id },
+        });
+        await tx.quotationLine.createMany({
+          data: lines.map((line, orderIndex) => ({
+            ...line,
+            quotationId: quotation.id,
+            orderIndex,
+          })),
+        });
+        return tx.quotation.findUniqueOrThrow({
+          where: { id: quotation.id },
+          include: { lines: { orderBy: { orderIndex: "asc" } } },
+        });
+      });
+      return {
+        success: true,
+        data: {
+          ...saved,
+          createdAt: saved.createdAt.toISOString(),
+          updatedAt: saved.updatedAt.toISOString(),
+        },
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error:
+          error instanceof Error ? error.message : "Failed to save quotation.",
+      };
+    }
+  });
+
+  ipcMain.handle("quotations:delete", async (_event, id: string) => {
+    try {
+      const result = await getPrismaClient().quotation.deleteMany({
+        where: { id },
+      });
+      if (!result.count) throw new Error("Quotation not found.");
+      return { success: true, data: true };
+    } catch (error) {
+      return {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : "Failed to delete quotation.",
       };
     }
   });

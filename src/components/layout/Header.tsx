@@ -32,16 +32,16 @@ export const Header: React.FC<HeaderProps> = ({ currentTab }) => {
   };
 
   return (
-    <header className="app-header flex h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur-md transition-colors dark:border-slate-800 dark:bg-slate-950/90 sm:px-6">
+    <header className="app-header flex h-[68px] shrink-0 items-center justify-between border-b px-4 backdrop-blur-md transition-colors sm:px-6">
       <div className="flex min-w-0 items-center gap-3">
-        <div className="hidden items-center gap-2 text-xs text-slate-400 sm:flex">
-          <span>Cotizfy</span>
+        <div className="hidden items-center gap-2 text-xs font-medium text-slate-400 sm:flex">
+          <span className="text-slate-500 dark:text-slate-400">Cotizfy</span>
           <span aria-hidden="true">/</span>
         </div>
-        <h1 className="truncate text-sm font-semibold text-slate-800 dark:text-white">
+        <h1 className="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-white">
           {t(`nav.${currentTab}`)}
         </h1>
-        <span className="hidden rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] text-slate-500 dark:bg-slate-800 dark:text-slate-400 sm:inline-flex">
+        <span className="header-chip hidden px-2 py-1 font-mono text-[10px] sm:inline-flex">
           v{appVersion}
         </span>
       </div>
@@ -52,7 +52,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTab }) => {
           type="button"
           onClick={cycleTheme}
           aria-label={`${t("settings.appearance.title")}: ${t(`settings.appearance.${theme}`)}`}
-          className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+          className="header-control flex h-10 items-center gap-1.5 px-2.5 text-xs font-medium transition-colors"
           title={`${t(`settings.appearance.${theme}`)} · ${effectiveTheme}`}
         >
           {theme === "light" && <Sun className="w-3.5 h-3.5 text-amber-500" />}
@@ -67,7 +67,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTab }) => {
 
         {/* Database Status indicator */}
         <div
-          className="header-status hidden h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium dark:border-slate-800 dark:bg-slate-900 sm:flex"
+          className="header-status header-chip hidden h-10 items-center gap-2 px-2.5 text-xs font-medium sm:flex"
           title={dbConnected ? t("app.connected") : t("app.disconnected")}
           aria-label={`${t("settings.database.title")}: ${dbConnected === true ? t("app.connected") : dbConnected === false ? t("app.disconnected") : t("common.loading")}`}
         >
@@ -85,7 +85,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTab }) => {
         </div>
 
         {/* Security badge */}
-        <div className="header-security hidden h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 lg:flex">
+        <div className="header-security header-chip hidden h-10 items-center gap-1.5 px-2.5 text-xs lg:flex">
           <ShieldCheck className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
           <span>IPC Sandbox</span>
         </div>

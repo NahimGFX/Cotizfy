@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { ElectronAPI, ThemeMode } from "./types";
+import type { ColorPalette, ElectronAPI, ThemeMode } from "./types";
 
 const api: ElectronAPI = {
   getAppVersion: () => ipcRenderer.invoke("app:getVersion"),
@@ -8,6 +8,9 @@ const api: ElectronAPI = {
 
   getAppTheme: () => ipcRenderer.invoke("app:getTheme"),
   setAppTheme: (theme: ThemeMode) => ipcRenderer.invoke("app:setTheme", theme),
+  getAppPalette: () => ipcRenderer.invoke("app:getPalette"),
+  setAppPalette: (palette: ColorPalette) =>
+    ipcRenderer.invoke("app:setPalette", palette),
 
   checkDbConnection: () => ipcRenderer.invoke("db:checkConnection"),
 
@@ -34,6 +37,16 @@ const api: ElectronAPI = {
     ipcRenderer.invoke("projects:getItems", projectId),
   exportAnalysisPdf: (report) =>
     ipcRenderer.invoke("analysis:exportPdf", report),
+  exportQuotationPdf: (quotationId, language) =>
+    ipcRenderer.invoke("quotations:exportPdf", quotationId, language),
+  getInventoryItems: () => ipcRenderer.invoke("inventory:getAll"),
+  saveInventoryItem: (data) => ipcRenderer.invoke("inventory:save", data),
+  deleteInventoryItem: (id) => ipcRenderer.invoke("inventory:delete", id),
+  saveProjectItemsToInventory: (projectId) =>
+    ipcRenderer.invoke("inventory:saveFromProject", projectId),
+  getQuotations: () => ipcRenderer.invoke("quotations:getAll"),
+  saveQuotation: (data) => ipcRenderer.invoke("quotations:save", data),
+  deleteQuotation: (id) => ipcRenderer.invoke("quotations:delete", id),
   createBudgetItem: (projectId, data) =>
     ipcRenderer.invoke("items:create", projectId, data),
   updateBudgetItem: (projectId, itemId, data) =>

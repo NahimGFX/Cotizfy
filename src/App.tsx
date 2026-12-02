@@ -7,6 +7,8 @@ import { ProjectsPage } from "./pages/ProjectsPage";
 import { ComparePage } from "./pages/ComparePage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { SuppliersPage } from "./pages/SuppliersPage";
+import { InventoryPage } from "./pages/InventoryPage";
+import { QuoterPage } from "./pages/QuoterPage";
 import { CreateProjectModal } from "./components/projects/CreateProjectModal";
 import { fetchProjects } from "./services/api";
 import { api } from "./services/api";
@@ -129,6 +131,8 @@ export const App: React.FC = () => {
             />
           )}
           {currentTab === "suppliers" && <SuppliersPage />}
+          {currentTab === "inventory" && <InventoryPage />}
+          {currentTab === "quoter" && <QuoterPage />}
 
           {currentTab === "compare" && (
             <ComparePage

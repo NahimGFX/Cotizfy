@@ -10,28 +10,28 @@ datasource db {
 }
 
 model Project {
-  id          String       @id @default(uuid())
+  id          String            @id @default(uuid())
   name        String
   description String?
   client      String?
-  currency    String       @default("USD")
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  currency    String            @default("USD")
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
   suppliers   ProjectSupplier[]
   items       BudgetItem[]
 }
 
 model Supplier {
-  id          String      @id @default(uuid())
-  name        String
-  contact     String?
-  email       String?
-  phone       String?
-  color       String?
-  quotes      ItemQuote[]
-  projects    ProjectSupplier[]
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  id        String            @id @default(uuid())
+  name      String
+  contact   String?
+  email     String?
+  phone     String?
+  color     String?
+  quotes    ItemQuote[]
+  projects  ProjectSupplier[]
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
 }
 
 model ProjectSupplier {
@@ -47,32 +47,79 @@ model ProjectSupplier {
 }
 
 model BudgetItem {
-  id          String      @id @default(uuid())
-  projectId   String
-  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  itemNumber  String
-  description String
-  quantity    Float
-  unit        String
-  orderIndex  Int         @default(0)
-  quotes      ItemQuote[]
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  id            String         @id @default(uuid())
+  projectId     String
+  project       Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  itemNumber    String
+  description   String
+  quantity      Float
+  unit          String
+  orderIndex    Int            @default(0)
+  quotes        ItemQuote[]
+  inventoryItem InventoryItem?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   @@index([projectId])
 }
 
+model InventoryItem {
+  id                 String          @id @default(uuid())
+  itemNumber         String?
+  name               String
+  description        String?
+  unit               String
+  unitPrice          Float           @default(0)
+  currency           String          @default("USD")
+  sourceBudgetItemId String?         @unique
+  sourceBudgetItem   BudgetItem?     @relation(fields: [sourceBudgetItemId], references: [id], onDelete: SetNull)
+  quotationLines     QuotationLine[]
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  @@index([name])
+}
+
+model Quotation {
+  id        String          @id @default(uuid())
+  name      String
+  client    String?
+  currency  String          @default("USD")
+  notes     String?
+  lines     QuotationLine[]
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+}
+
+model QuotationLine {
+  id              String         @id @default(uuid())
+  quotationId     String
+  quotation       Quotation      @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  inventoryItemId String?
+  inventoryItem   InventoryItem? @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
+  itemNumber      String?
+  description     String
+  unit            String
+  quantity        Float
+  unitPrice       Float
+  totalPrice      Float
+  orderIndex      Int            @default(0)
+
+  @@index([quotationId])
+  @@index([inventoryItemId])
+}
+
 model ItemQuote {
-  id          String      @id @default(uuid())
-  itemId      String
-  budgetItem  BudgetItem  @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  supplierId  String
-  supplier    Supplier    @relation(fields: [supplierId], references: [id], onDelete: Cascade)
-  unitPrice   Float       @default(0)
-  totalPrice  Float       @default(0)
-  notes       String?
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  id         String     @id @default(uuid())
+  itemId     String
+  budgetItem BudgetItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  supplierId String
+  supplier   Supplier   @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  unitPrice  Float      @default(0)
+  totalPrice Float      @default(0)
+  notes      String?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
 
   @@unique([itemId, supplierId])
   @@index([itemId])

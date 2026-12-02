@@ -5,6 +5,7 @@ export interface IpcResponse<T = unknown> {
 }
 
 export type ThemeMode = "light" | "dark" | "system";
+export type ColorPalette = "classic" | "bolton";
 
 export interface ProjectSummary {
   id: string;
@@ -67,9 +68,46 @@ export interface ProjectBudgetItem {
   }[];
 }
 
+export interface InventoryItemRecord {
+  id: string;
+  itemNumber: string | null;
+  name: string;
+  description: string | null;
+  unit: string;
+  unitPrice: number;
+  currency: string;
+  sourceBudgetItemId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface QuotationLineRecord {
+  id: string;
+  inventoryItemId: string | null;
+  itemNumber: string | null;
+  description: string;
+  unit: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  orderIndex: number;
+}
+
+export interface QuotationRecord {
+  id: string;
+  name: string;
+  client: string | null;
+  currency: string;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lines: QuotationLineRecord[];
+}
+
 export interface AnalysisPdfReportData {
   projectName: string;
   currency: string;
+  accentColor: string;
   locale: "es-EC" | "en-US";
   generatedAt: string;
   selectedSuppliers: string[];
@@ -105,6 +143,13 @@ export interface AnalysisPdfReportData {
       totalPrice: number | null;
     }[];
   }[];
+  pieDistribution: {
+    itemNumber: string;
+    description: string;
+    total: number;
+    sharePercent: number;
+    color: string;
+  }[];
   labels: {
     title: string;
     generatedAt: string;
@@ -128,6 +173,7 @@ export interface AnalysisPdfReportData {
     participation: string;
     itemsQuoted: string;
     itemComparison: string;
+    costDistribution: string;
     item: string;
     description: string;
     quantity: string;
@@ -151,6 +197,8 @@ export interface ElectronAPI {
   // Theme settings
   getAppTheme: () => Promise<ThemeMode>;
   setAppTheme: (theme: ThemeMode) => Promise<boolean>;
+  getAppPalette: () => Promise<ColorPalette>;
+  setAppPalette: (palette: ColorPalette) => Promise<boolean>;
 
   // Database status
   checkDbConnection: () => Promise<{ connected: boolean; message?: string }>;
@@ -215,6 +263,34 @@ export interface ElectronAPI {
   exportAnalysisPdf: (
     report: AnalysisPdfReportData,
   ) => Promise<IpcResponse<{ saved: boolean }>>;
+  exportQuotationPdf: (
+    quotationId: string,
+    language: "es" | "en",
+  ) => Promise<IpcResponse<{ saved: boolean }>>;
+  getInventoryItems: () => Promise<IpcResponse<InventoryItemRecord[]>>;
+  saveInventoryItem: (data: {
+    id?: string;
+    itemNumber?: string;
+    name: string;
+    description?: string;
+    unit: string;
+    unitPrice: number;
+    currency: string;
+  }) => Promise<IpcResponse<InventoryItemRecord>>;
+  deleteInventoryItem: (id: string) => Promise<IpcResponse<boolean>>;
+  saveProjectItemsToInventory: (
+    projectId: string,
+  ) => Promise<IpcResponse<{ savedCount: number; skippedCount: number }>>;
+  getQuotations: () => Promise<IpcResponse<QuotationRecord[]>>;
+  saveQuotation: (data: {
+    id?: string;
+    name: string;
+    client?: string;
+    currency: string;
+    notes?: string;
+    lines: Omit<QuotationLineRecord, "id" | "orderIndex" | "totalPrice">[];
+  }) => Promise<IpcResponse<QuotationRecord>>;
+  deleteQuotation: (id: string) => Promise<IpcResponse<boolean>>;
   createBudgetItem: (
     projectId: string,
     data: {

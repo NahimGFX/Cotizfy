@@ -22,8 +22,8 @@ import {
 import { fetchProjects } from "../services/api";
 import type { ProjectSummary } from "../../electron/preload/types";
 import { formatCurrency, formatNumber, formatDate } from "../utils/formatters";
-import { useTheme } from "../context/ThemeContext";
 import { api } from "../services/api";
+import { useTheme } from "../context/ThemeContext";
 import { calculatePriceComparison } from "../utils/priceComparison";
 import { PageHeader } from "../components/common/PageHeader";
 
@@ -37,9 +37,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onOpenNewProjectModal,
 }) => {
   const { t } = useTranslation();
-  const { effectiveTheme } = useTheme();
-  const isDark = effectiveTheme === "dark";
-
+  const { dataColors } = useTheme();
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [supplierCount, setSupplierCount] = useState(0);
   const [loading, setLoading] = useState<boolean>(true);
@@ -269,13 +267,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   <CartesianGrid
                     strokeDasharray="3 3"
                     vertical={false}
-                    stroke={isDark ? "#334155" : "#f1f5f9"}
+                    stroke="var(--border-subtle)"
                   />
                   <XAxis
                     dataKey="project"
                     tick={{
                       fontSize: 12,
-                      fill: isDark ? "#94a3b8" : "#64748b",
+                      fill: "var(--text-muted)",
                     }}
                     axisLine={false}
                     tickLine={false}
@@ -283,24 +281,24 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   <YAxis
                     tick={{
                       fontSize: 12,
-                      fill: isDark ? "#94a3b8" : "#64748b",
+                      fill: "var(--text-muted)",
                     }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: isDark ? "#020617" : "#0f172a",
-                      border: isDark ? "1px solid #334155" : "none",
-                      borderRadius: "8px",
-                      color: "#fff",
+                      backgroundColor: "var(--bg-card)",
+                      border: "1px solid var(--border-strong)",
+                      borderRadius: "12px",
+                      color: "var(--text-primary)",
                       fontSize: "12px",
                     }}
                   />
                   <Bar
                     dataKey="savings"
                     name={t("dashboard.stats.potentialSavings")}
-                    fill="#0d9488"
+                    fill={dataColors[0]}
                     radius={[4, 4, 0, 0]}
                   />
                 </BarChart>
