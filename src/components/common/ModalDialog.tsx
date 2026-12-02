@@ -37,7 +37,7 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/55 p-3 backdrop-blur-sm sm:p-6"
+      className="modal-backdrop fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/55 p-3 backdrop-blur-sm sm:p-6"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -47,7 +47,7 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`surface-card flex max-h-[92vh] w-full ${widthClasses[width]} flex-col overflow-hidden shadow-2xl`}
+        className={`modal-panel surface-card flex max-h-[92vh] w-full ${widthClasses[width]} flex-col overflow-hidden shadow-2xl`}
       >
         <header className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 px-5 py-4 dark:border-slate-800 sm:px-6">
           <h2 id={titleId} className="truncate text-base font-semibold">

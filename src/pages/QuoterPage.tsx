@@ -48,6 +48,9 @@ export const QuoterPage: React.FC = () => {
   const [inventory, setInventory] = useState<InventoryItemRecord[]>([]);
   const [quotations, setQuotations] = useState<QuotationRecord[]>([]);
   const [lines, setLines] = useState<DraftLine[]>([]);
+  const [removingLineKeys, setRemovingLineKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [name, setName] = useState("");
   const [client, setClient] = useState("");
   const [currency, setCurrency] = useState("USD");
@@ -116,7 +119,22 @@ export const QuoterPage: React.FC = () => {
       ),
     );
 
+  const removeLine = (key: string) => {
+    setRemovingLineKeys((current) => new Set(current).add(key));
+  };
+
+  const finishRemovingLine = (key: string) => {
+    if (!removingLineKeys.has(key)) return;
+    setLines((current) => current.filter((line) => line.key !== key));
+    setRemovingLineKeys((current) => {
+      const next = new Set(current);
+      next.delete(key);
+      return next;
+    });
+  };
+
   const editQuotation = (quotation: QuotationRecord) => {
+    setRemovingLineKeys(new Set());
     setEditingId(quotation.id);
     setName(quotation.name);
     setClient(quotation.client || "");
@@ -144,6 +162,7 @@ export const QuoterPage: React.FC = () => {
     setCurrency("USD");
     setNotes("");
     setLines([]);
+    setRemovingLineKeys(new Set());
     setError("");
   };
 
@@ -175,7 +194,7 @@ export const QuoterPage: React.FC = () => {
   };
 
   const save = async (exportPdfAfterSave = false) => {
-    if (saving) return;
+    if (saving || removingLineKeys.size) return;
     if (name.trim().length < 2 || !lines.length) {
       setError(t("quoter.requiredFields"));
       return;
@@ -418,8 +437,12 @@ export const QuoterPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {lines.map((line) => (
-                  <tr key={line.key}>
+                  {lines.map((line) => (
+                  <tr
+                    key={line.key}
+                    className={removingLineKeys.has(line.key) ? "quotation-line-removing" : "quotation-line-enter"}
+                    onAnimationEnd={() => finishRemovingLine(line.key)}
+                  >
                     <td className="px-2 py-1.5">
                       <input
                         value={line.itemNumber}
@@ -490,11 +513,8 @@ export const QuoterPage: React.FC = () => {
                     <td className="px-2 py-1.5">
                       <button
                         type="button"
-                        onClick={() =>
-                          setLines((current) =>
-                            current.filter((entry) => entry.key !== line.key),
-                          )
-                        }
+                        onClick={() => removeLine(line.key)}
+                        disabled={removingLineKeys.has(line.key)}
                         className="icon-button text-red-600 dark:text-red-400"
                         aria-label={t("quoter.removeLine")}
                       >
@@ -543,7 +563,7 @@ export const QuoterPage: React.FC = () => {
               )}
               <button
                 type="button"
-                disabled={saving || !lines.length}
+                disabled={saving || removingLineKeys.size > 0 || !lines.length}
                 onClick={() => void save()}
                 className="action-primary disabled:opacity-50"
               >
@@ -552,7 +572,7 @@ export const QuoterPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                disabled={saving || Boolean(exportingId) || !lines.length}
+                disabled={saving || Boolean(exportingId) || removingLineKeys.size > 0 || !lines.length}
                 onClick={() => void save(true)}
                 className="action-secondary disabled:opacity-50"
               >
@@ -632,7 +652,11 @@ export const QuoterPage: React.FC = () => {
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {lines.map((line) => (
-                    <tr key={line.key}>
+                    <tr
+                      key={line.key}
+                      className={removingLineKeys.has(line.key) ? "quotation-line-removing" : "quotation-line-enter"}
+                      onAnimationEnd={() => finishRemovingLine(line.key)}
+                    >
                       <td className="p-2">
                         <input
                           value={line.itemNumber}
@@ -688,7 +712,8 @@ export const QuoterPage: React.FC = () => {
                       <td className="p-2">
                         <button
                           type="button"
-                          onClick={() => setLines((current) => current.filter((entry) => entry.key !== line.key))}
+                          onClick={() => removeLine(line.key)}
+                          disabled={removingLineKeys.has(line.key)}
                           className="icon-button text-red-600 dark:text-red-400"
                           aria-label={t("quoter.removeLine")}
                         >
@@ -726,11 +751,11 @@ export const QuoterPage: React.FC = () => {
                 <button type="button" onClick={cancelQuotationEdit} disabled={saving} className="action-secondary">
                   {t("common.cancel")}
                 </button>
-                <button type="button" onClick={() => void save()} disabled={saving || !lines.length} className="action-primary disabled:opacity-50">
+                <button type="button" onClick={() => void save()} disabled={saving || removingLineKeys.size > 0 || !lines.length} className="action-primary disabled:opacity-50">
                   <Check className="h-4 w-4" />
                   {saving ? t("common.loading") : t("common.save")}
                 </button>
-                <button type="button" onClick={() => void save(true)} disabled={saving || Boolean(exportingId) || !lines.length} className="action-secondary disabled:opacity-50">
+                <button type="button" onClick={() => void save(true)} disabled={saving || Boolean(exportingId) || removingLineKeys.size > 0 || !lines.length} className="action-secondary disabled:opacity-50">
                   <FileDown className="h-4 w-4" />
                   {saving || exportingId ? t("common.loading") : t("quoter.saveAndExportPdf")}
                 </button>

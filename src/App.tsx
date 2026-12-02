@@ -101,53 +101,55 @@ export const App: React.FC = () => {
               {notice.message}
             </div>
           )}
-          {currentTab === "dashboard" && (
-            <DashboardPage
-              onNavigate={setCurrentTab}
-              onOpenNewProjectModal={() => {
-                setEditingProject(null);
-                setIsCreateModalOpen(true);
-              }}
-            />
-          )}
+          <div key={currentTab} className="page-transition">
+            {currentTab === "dashboard" && (
+              <DashboardPage
+                onNavigate={setCurrentTab}
+                onOpenNewProjectModal={() => {
+                  setEditingProject(null);
+                  setIsCreateModalOpen(true);
+                }}
+              />
+            )}
 
-          {currentTab === "projects" && (
-            <ProjectsPage
-              projects={projects}
-              loading={loadingProjects}
-              onOpenCreateModal={() => {
-                setEditingProject(null);
-                setIsCreateModalOpen(true);
-              }}
-              onEditProject={(project) => {
-                setEditingProject(project);
-                setIsCreateModalOpen(true);
-              }}
-              onDeleteProject={(project) => void removeProject(project)}
-              onSelectProject={(id) => {
-                setActiveProjectId(id);
-                setCurrentTab("compare");
-              }}
-            />
-          )}
-          {currentTab === "suppliers" && <SuppliersPage />}
-          {currentTab === "inventory" && <InventoryPage />}
-          {currentTab === "quoter" && <QuoterPage />}
+            {currentTab === "projects" && (
+              <ProjectsPage
+                projects={projects}
+                loading={loadingProjects}
+                onOpenCreateModal={() => {
+                  setEditingProject(null);
+                  setIsCreateModalOpen(true);
+                }}
+                onEditProject={(project) => {
+                  setEditingProject(project);
+                  setIsCreateModalOpen(true);
+                }}
+                onDeleteProject={(project) => void removeProject(project)}
+                onSelectProject={(id) => {
+                  setActiveProjectId(id);
+                  setCurrentTab("compare");
+                }}
+              />
+            )}
+            {currentTab === "suppliers" && <SuppliersPage />}
+            {currentTab === "inventory" && <InventoryPage />}
+            {currentTab === "quoter" && <QuoterPage />}
 
-          {currentTab === "compare" && (
-            <ComparePage
-              projects={projects}
-              activeProjectId={activeProjectId}
-              onManageSuppliers={(project) => {
-                setEditingProject(project);
-                setIsCreateModalOpen(true);
-              }}
-              onImportComplete={loadProjects}
-              onNavigateToProjects={() => setCurrentTab("projects")}
-            />
-          )}
+            {currentTab === "compare" && (
+              <ComparePage
+                projects={projects}
+                activeProjectId={activeProjectId}
+                onManageSuppliers={(project) => {
+                  setEditingProject(project);
+                  setIsCreateModalOpen(true);
+                }}
+                onImportComplete={loadProjects}
+                onNavigateToProjects={() => setCurrentTab("projects")}
+              />
+            )}
 
-          {currentTab === "settings" && <SettingsPage />}
+            {currentTab === "settings" && <SettingsPage />}
+          </div>
         </main>
       </div>
 

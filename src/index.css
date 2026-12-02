@@ -323,9 +323,10 @@ html[data-palette="bolton"]
   .action-primary:hover:not(:disabled) {
     background: var(--accent-hover);
     box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 20%, transparent);
+    transform: translateY(-1px);
   }
   .action-primary:active:not(:disabled) {
-    transform: translateY(1px);
+    transform: translateY(0) scale(0.99);
   }
   .action-secondary,
   .action-danger {
@@ -351,6 +352,7 @@ html[data-palette="bolton"]
     background: var(--bg-subtle);
     border-color: var(--border-strong);
     color: var(--text-primary);
+    transform: translateY(-1px);
   }
   .action-danger {
     border-color: color-mix(in srgb, #dc2626 28%, var(--border-subtle));
@@ -358,6 +360,7 @@ html[data-palette="bolton"]
   }
   .action-danger:hover:not(:disabled) {
     background: color-mix(in srgb, #dc2626 8%, var(--bg-card));
+    transform: translateY(-1px);
   }
   .dark .action-danger {
     color: #fca5a5;
@@ -496,6 +499,77 @@ html[data-palette="bolton"]
   .icon-button:active {
     transform: scale(0.96);
   }
+}
+
+@keyframes cotizfy-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cotizfy-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes cotizfy-modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes cotizfy-quotation-line-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cotizfy-quotation-line-remove {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}
+
+.page-transition {
+  animation: cotizfy-page-enter 180ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.modal-backdrop,
+.animate-fadeIn {
+  animation: cotizfy-fade-in 150ms ease-out both;
+}
+
+.modal-panel {
+  animation: cotizfy-modal-enter 180ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.quotation-line-enter {
+  animation: cotizfy-quotation-line-enter 170ms ease-out both;
+}
+
+.quotation-line-removing {
+  animation: cotizfy-quotation-line-remove 140ms ease-in both;
+  pointer-events: none;
 }
 
 @media (max-width: 960px) {
