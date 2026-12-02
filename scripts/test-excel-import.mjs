@@ -380,7 +380,9 @@ try {
   assert.equal(reimportedItem.description, "Updated on reimport");
   assert.equal(reimportedItem.quantity, 8);
   assert.deepEqual(
-    reimportedItem.quotes.map((quote) => [quote.unitPrice, quote.totalPrice]),
+    reimportedItem.quotes
+      .map((quote) => [quote.unitPrice, quote.totalPrice])
+      .sort((a, b) => a[0] - b[0]),
     [
       [1.5, 12],
       [2, 16],
@@ -594,6 +596,3 @@ try {
   fs.rmSync(isolatedDirectory, { recursive: true, force: true });
 }
 
-reimportedItem.quotes
-  .map((quote) => [quote.unitPrice, quote.totalPrice])
-  .sort((a, b) => a[0] - b[0])
