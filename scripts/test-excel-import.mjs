@@ -593,3 +593,7 @@ try {
   await prisma?.$disconnect().catch(() => {});
   fs.rmSync(isolatedDirectory, { recursive: true, force: true });
 }
+
+reimportedItem.quotes
+  .map((quote) => [quote.unitPrice, quote.totalPrice])
+  .sort((a, b) => a[0] - b[0])
