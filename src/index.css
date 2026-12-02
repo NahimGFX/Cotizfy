@@ -662,3 +662,14 @@ html[data-palette="bolton"]
 .dark ::-webkit-scrollbar-thumb:hover {
   background: #475569;
 }
+
+/* Keep editable fields readable and visible when the pointer moves over them. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):hover:not(:disabled),
+select:hover:not(:disabled),
+textarea:hover:not(:disabled) {
+  color: var(--text-primary);
+  -webkit-text-fill-color: var(--text-primary);
+  background-color: var(--bg-card);
+  opacity: 1;
+  visibility: visible;
+}
