@@ -6,6 +6,11 @@ import { parseExcelMatrix, type ImportedBudgetRow } from "../excel";
 import { importExcelRows } from "../importer";
 import { analysisPdfReportSchema, buildAnalysisPdfHtml } from "../analysisPdf";
 import { buildQuotationPdfHtml } from "../quotationPdf";
+import {
+  createComparisonArchive,
+  parseComparisonArchive,
+  restoreComparisonArchive,
+} from "../comparisonArchive";
 import { getPrismaClient, initDatabase } from "../db";
 import type {
   IpcResponse,
@@ -13,9 +18,163 @@ import type {
   ThemeMode,
 } from "../../preload/types";
 
+const MAX_COMPANY_LOGO_BYTES = 2 * 1024 * 1024;
+const COMPANY_LOGO_DATA_URL = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/;
+
+function isValidCompanyLogo(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const match = COMPANY_LOGO_DATA_URL.exec(value);
+  if (!match) return false;
+  const base64 = match[2];
+  const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+  return Math.floor((base64.length * 3) / 4) - padding <= MAX_COMPANY_LOGO_BYTES;
+}
+
+async function getStoredCompanyLogo(): Promise<string | null> {
+  try {
+    const setting = await getPrismaClient().appSetting.findUnique({
+      where: { key: "companyLogo" },
+    });
+    return isValidCompanyLogo(setting?.value) ? setting.value : null;
+  } catch {
+    return null;
+  }
+}
+
 export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   // App info
   ipcMain.handle("app:getVersion", () => app.getVersion());
+
+  ipcMain.handle(
+    "comparison:exportArchive",
+    async (_event, projectId: unknown, language: unknown) => {
+      if (
+        typeof projectId !== "string" ||
+        !projectId.trim() ||
+        (language !== "es" && language !== "en")
+      )
+        return { success: false, error: "Invalid comparison export request." };
+      try {
+        const archive = await createComparisonArchive(
+          getPrismaClient(),
+          projectId,
+        );
+        const safeName = archive.project.name
+          .normalize("NFKD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^a-zA-Z0-9-_]+/g, "-")
+          .replace(/^-+|-+$/g, "") || "Cotizfy";
+        const saveResult = await dialog.showSaveDialog(mainWindow, {
+          title:
+            language === "es"
+              ? "Exportar comparación Cotizfy"
+              : "Export Cotizfy comparison",
+          defaultPath: path.join(
+            app.getPath("documents"),
+            `${safeName}.cotizfy`,
+          ),
+          buttonLabel: language === "es" ? "Exportar" : "Export",
+          filters: [{ name: "Cotizfy comparison", extensions: ["cotizfy"] }],
+        });
+        if (saveResult.canceled || !saveResult.filePath)
+          return { success: true, data: { saved: false } };
+        await fs.promises.writeFile(
+          saveResult.filePath,
+          JSON.stringify(archive, null, 2),
+          "utf8",
+        );
+        return { success: true, data: { saved: true } };
+      } catch (error) {
+        console.error("Failed to export Cotizfy comparison:", error);
+        return {
+          success: false,
+          error:
+            error instanceof Error ? error.message : "Could not export comparison.",
+        };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    "comparison:importArchive",
+    async (_event, language: unknown) => {
+      if (language !== "es" && language !== "en")
+        return { success: false, error: "Invalid comparison import language." };
+      try {
+        const selection = await dialog.showOpenDialog(mainWindow, {
+          title:
+            language === "es"
+              ? "Importar comparación Cotizfy"
+              : "Import Cotizfy comparison",
+          properties: ["openFile"],
+          filters: [{ name: "Cotizfy comparison", extensions: ["cotizfy"] }],
+        });
+        const filePath = selection.filePaths[0];
+        if (selection.canceled || !filePath)
+          return { success: true, data: { imported: false } };
+        if (fs.statSync(filePath).size > 50 * 1024 * 1024)
+          throw new Error(
+            language === "es"
+              ? "El archivo supera el límite de 50 MB."
+              : "The file exceeds the 50 MB limit.",
+          );
+
+        let archive: unknown;
+        try {
+          archive = parseComparisonArchive(
+            JSON.parse(await fs.promises.readFile(filePath, "utf8")),
+          );
+        } catch (error) {
+          console.error("Invalid Cotizfy comparison file:", error);
+          const reason =
+            error instanceof Error ? error.message : "Invalid comparison data.";
+          throw new Error(
+            language === "es"
+              ? `No se pudo validar el archivo Cotizfy: ${reason}`
+              : `Could not validate the Cotizfy file: ${reason}`,
+          );
+        }
+
+        const confirmation = await dialog.showMessageBox(mainWindow, {
+          type: "question",
+          buttons:
+            language === "es"
+              ? ["Importar proyecto", "Cancelar"]
+              : ["Import project", "Cancel"],
+          defaultId: 1,
+          cancelId: 1,
+          title: language === "es" ? "Confirmar importación" : "Confirm import",
+          message:
+            language === "es"
+              ? `¿Importar la comparación «${archive.project.name}»?`
+              : `Import the “${archive.project.name}” comparison?`,
+          detail:
+            language === "es"
+              ? `Se creará un proyecto nuevo con ${archive.items.length} partidas y ${archive.suppliers.length} proveedores. Los datos actuales no se modificarán.`
+              : `A new project will be created with ${archive.items.length} items and ${archive.suppliers.length} suppliers. Existing data will not be changed.`,
+        });
+        if (confirmation.response !== 0)
+          return { success: true, data: { imported: false } };
+
+        const result = await restoreComparisonArchive(
+          getPrismaClient(),
+          archive,
+        );
+        return { success: true, data: { imported: true, ...result } };
+      } catch (error) {
+        console.error("Failed to import Cotizfy comparison:", error);
+        return {
+          success: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : language === "es"
+                ? "No se pudo importar la comparación."
+                : "Could not import the comparison.",
+        };
+      }
+    },
+  );
 
   ipcMain.handle("analysis:exportPdf", async (_event, rawReport: unknown) => {
     const validation = analysisPdfReportSchema.safeParse(rawReport);
@@ -72,7 +231,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
           sandbox: true,
         },
       });
-      const html = buildAnalysisPdfHtml(report);
+      const html = buildAnalysisPdfHtml(report, await getStoredCompanyLogo());
       await pdfWindow.loadURL(
         `data:text/html;charset=utf-8,${encodeURIComponent(html)}`,
       );
@@ -200,6 +359,28 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
       return true;
     } catch (error) {
       console.error("Failed to save color palette:", error);
+      return false;
+    }
+  });
+
+  ipcMain.handle("app:getCompanyLogo", getStoredCompanyLogo);
+
+  ipcMain.handle("app:setCompanyLogo", async (_event, dataUrl: unknown) => {
+    if (dataUrl !== null && !isValidCompanyLogo(dataUrl)) return false;
+    try {
+      const prisma = getPrismaClient();
+      if (dataUrl === null) {
+        await prisma.appSetting.deleteMany({ where: { key: "companyLogo" } });
+      } else {
+        await prisma.appSetting.upsert({
+          where: { key: "companyLogo" },
+          update: { value: dataUrl },
+          create: { key: "companyLogo", value: dataUrl },
+        });
+      }
+      return true;
+    } catch (error) {
+      console.error("Failed to save company logo:", error);
       return false;
     }
   });
@@ -1177,6 +1358,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
             updatedAt: quotation.updatedAt.toISOString(),
           },
           language,
+          await getStoredCompanyLogo(),
         );
         await pdfWindow.loadURL(
           `data:text/html;charset=utf-8,${encodeURIComponent(html)}`,

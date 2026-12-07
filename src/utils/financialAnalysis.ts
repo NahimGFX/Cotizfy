@@ -45,6 +45,64 @@ export interface FinancialAnalysis {
   coverageIncomplete: boolean;
 }
 
+function createDistribution(
+  comparison: PriceComparison,
+  suppliers: ComparisonSupplier[],
+): PartDistribution[] {
+  const parts = comparison.items.flatMap((entry) => {
+    const available = suppliers
+      .map((supplier) => ({
+        supplier,
+        total: entry.quotes[supplier.id]?.totalPrice ?? null,
+      }))
+      .filter(
+        (
+          candidate,
+        ): candidate is { supplier: ComparisonSupplier; total: number } =>
+          candidate.total !== null && Number.isFinite(candidate.total),
+      );
+    if (!available.length) return [];
+
+    const lowest = available.reduce((current, candidate) =>
+      candidate.total < current.total ? candidate : current,
+    );
+    return [
+      {
+        itemId: entry.item.id,
+        itemNumber: entry.item.itemNumber,
+        description: entry.item.description,
+        total: lowest.total,
+        supplierId: lowest.supplier.id,
+        supplierName: lowest.supplier.name,
+        sharePercent: 0,
+      },
+    ];
+  });
+  const matrixTotal = parts.reduce((sum, part) => sum + part.total, 0);
+
+  return parts
+    .map((part) => ({
+      ...part,
+      sharePercent:
+        matrixTotal > 0 ? (part.total / matrixTotal) * 100 : 0,
+    }))
+    .sort(
+      (a, b) =>
+        b.total - a.total ||
+        a.itemNumber.localeCompare(b.itemNumber, undefined, {
+          numeric: true,
+          sensitivity: "base",
+        }),
+    );
+}
+
+/** Calculates each item's share against the complete supplied matrix. */
+export function calculateMatrixItemDistribution(
+  items: ProjectBudgetItem[],
+  suppliers: ComparisonSupplier[],
+): PartDistribution[] {
+  return createDistribution(calculatePriceComparison(items, suppliers), suppliers);
+}
 /** Rebuilds filtered financial summaries from stored quote totals. */
 export function calculateFinancialAnalysis(
   items: ProjectBudgetItem[],
@@ -84,31 +142,7 @@ export function calculateFinancialAnalysis(
     0,
   );
   const referenceCoveredItems = partValues.filter(Boolean).length;
-  const distribution = comparison.items
-    .flatMap((entry, index) => {
-      const value = partValues[index];
-      if (!value) return [];
-      return [
-        {
-          itemId: entry.item.id,
-          itemNumber: entry.item.itemNumber,
-          description: entry.item.description,
-          total: value.total,
-          supplierId: value.supplier.id,
-          supplierName: value.supplier.name,
-          sharePercent:
-            optimizedTotal > 0 ? (value.total / optimizedTotal) * 100 : 0,
-        },
-      ];
-    })
-    .sort(
-      (a, b) =>
-        b.total - a.total ||
-        a.itemNumber.localeCompare(b.itemNumber, undefined, {
-          numeric: true,
-          sensitivity: "base",
-        }),
-    );
+  const distribution = createDistribution(comparison, filteredSuppliers);
 
   const supplierRows: SupplierFinancialRow[] = comparison.suppliers.map(
     (stat) => {

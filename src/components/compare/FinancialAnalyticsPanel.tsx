@@ -28,6 +28,7 @@ import { api } from "../../services/api";
 import { useTheme } from "../../context/ThemeContext";
 import {
   calculateFinancialAnalysis,
+  calculateMatrixItemDistribution,
   type PartDistribution,
   type SupplierFinancialRow,
 } from "../../utils/financialAnalysis";
@@ -310,16 +311,20 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
     value === null ? "—" : formatCurrency(value, currency || "USD", locale);
   const chartWidth = Math.max(560, analysis.suppliers.length * 112);
   const pieDistribution = useMemo(() => {
-    const selected = analysis.distribution.filter((part) =>
-      selectedPieItemIds.includes(part.itemId),
-    );
-    const pieTotal = selected.reduce((sum, part) => sum + part.total, 0);
-    return selected.map((part, index) => ({
-      ...part,
-      sharePercent: pieTotal > 0 ? (part.total / pieTotal) * 100 : 0,
-      color: dataColors[index % dataColors.length],
-    }));
-  }, [analysis.distribution, selectedPieItemIds, dataColors]);
+    const selectedSuppliers = suppliers
+      .filter((supplier) => selectedSupplierIds.includes(supplier.id))
+      .map((supplier) => ({
+        id: supplier.id,
+        name: supplier.name,
+        color: supplier.color,
+      }));
+    return calculateMatrixItemDistribution(items, selectedSuppliers)
+      .filter((part) => selectedPieItemIds.includes(part.itemId))
+      .map((part, index) => ({
+        ...part,
+        color: dataColors[index % dataColors.length],
+      }));
+  }, [items, suppliers, selectedSupplierIds, selectedPieItemIds, dataColors]);
 
   const resetFilters = () => {
     setSelectedSupplierIds(supplierOptions.map((option) => option.id));

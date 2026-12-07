@@ -15,6 +15,7 @@ const escapeHtml = (value: string): string =>
 export function buildQuotationPdfHtml(
   quotation: QuotationRecord,
   language: "es" | "en",
+  companyLogoDataUrl: string | null = null,
 ): string {
   const labels =
     language === "en"
@@ -23,7 +24,6 @@ export function buildQuotationPdfHtml(
           date: "Date",
           client: "Client",
           item: "Item",
-          description: "Description",
           unit: "Unit",
           quantity: "Quantity",
           unitPrice: "Unit price",
@@ -36,8 +36,7 @@ export function buildQuotationPdfHtml(
           title: "Cotización",
           date: "Fecha",
           client: "Cliente",
-          item: "Ítem",
-          description: "Descripción",
+          item: "Item",
           unit: "Unidad",
           quantity: "Cantidad",
           unitPrice: "Precio unitario",
@@ -60,7 +59,6 @@ export function buildQuotationPdfHtml(
   const rows = quotation.lines
     .map(
       (line) => `<tr>
-        <td>${escapeHtml(line.itemNumber || "—")}</td>
         <td>${escapeHtml(line.description)}</td>
         <td>${escapeHtml(line.unit)}</td>
         <td class="number">${line.quantity.toLocaleString(locale)}</td>
@@ -80,7 +78,9 @@ export function buildQuotationPdfHtml(
     @page { size: A4 portrait; margin: 16mm 14mm; }
     * { box-sizing: border-box; }
     body { color: #172033; font: 10pt Arial, sans-serif; margin: 0; }
-    header { border-bottom: 2px solid #1032cf; margin-bottom: 22px; padding-bottom: 14px; }
+    header { border-bottom: 2px solid #1032cf; margin-bottom: 22px; padding-bottom: 14px; position:relative; }
+    .company-logo { position:absolute; top:0; right:0; max-width:130px; max-height:56px; object-fit:contain; }
+    .header-content { padding-right:150px; }
     .brand { color: #1032cf; font-size: 11pt; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
     h1 { font-size: 22pt; margin: 10px 0 14px; }
     .meta { color: #475569; display: flex; gap: 28px; }
@@ -102,16 +102,17 @@ export function buildQuotationPdfHtml(
 </head>
 <body>
   <header>
-    <div class="brand">Cotizfy</div>
+    ${companyLogoDataUrl ? `<img class="company-logo" src="${escapeHtml(companyLogoDataUrl)}" alt="Company logo" />` : ""}
+    <div class="header-content"><div class="brand">Cotizfy</div>
     <h1>${escapeHtml(quotation.name)}</h1>
     <div class="meta">
       <div><strong>${labels.date}</strong>${escapeHtml(createdDate)}</div>
       <div><strong>${labels.client}</strong>${escapeHtml(quotation.client || labels.noClient)}</div>
-    </div>
+    </div></div>
   </header>
   <table>
     <thead><tr>
-      <th>${labels.item}</th><th>${labels.description}</th><th>${labels.unit}</th>
+      <th>${labels.item}</th><th>${labels.unit}</th>
       <th class="number">${labels.quantity}</th><th class="number">${labels.unitPrice}</th>
       <th class="number">${labels.lineTotal}</th>
     </tr></thead>

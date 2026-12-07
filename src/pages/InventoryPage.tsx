@@ -16,7 +16,6 @@ import { api } from "../services/api";
 import { formatCurrency } from "../utils/formatters";
 
 const emptyForm = {
-  itemNumber: "",
   name: "",
   description: "",
   unit: "u",
@@ -55,7 +54,7 @@ export const InventoryPage: React.FC = () => {
     const query = search.trim().toLocaleLowerCase(locale);
     if (!query) return items;
     return items.filter((item) =>
-      [item.itemNumber, item.name, item.description, item.unit]
+      [item.name, item.description, item.unit]
         .filter(Boolean)
         .some((value) => value!.toLocaleLowerCase(locale).includes(query)),
     );
@@ -69,7 +68,6 @@ export const InventoryPage: React.FC = () => {
   const edit = (item: InventoryItemRecord) => {
     setEditingItem(item);
     setEditForm({
-      itemNumber: item.itemNumber || "",
       name: item.name,
       description: item.description || "",
       unit: item.unit,
@@ -99,7 +97,6 @@ export const InventoryPage: React.FC = () => {
     setNotice("");
     try {
       const result = await api.saveInventoryItem({
-        itemNumber: form.itemNumber,
         name: form.name,
         description: form.description,
         unit: form.unit,
@@ -133,7 +130,7 @@ export const InventoryPage: React.FC = () => {
     try {
       const result = await api.saveInventoryItem({
         id: editingItem.id,
-        itemNumber: editForm.itemNumber,
+        itemNumber: editingItem.itemNumber || "",
         name: editForm.name,
         description: editForm.description,
         unit: editForm.unit,
@@ -206,18 +203,7 @@ export const InventoryPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
-          <label className="text-xs font-medium text-slate-500">
-            {t("inventory.itemNumber")}
-            <input
-              value={form.itemNumber}
-              maxLength={120}
-              onChange={(event) =>
-                setForm({ ...form, itemNumber: event.target.value })
-              }
-              className={field}
-            />
-          </label>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <label className="text-xs font-medium text-slate-500 sm:col-span-2">
             {t("inventory.name")}
             <input
@@ -270,7 +256,7 @@ export const InventoryPage: React.FC = () => {
               <option value="EUR">EUR</option>
             </select>
           </label>
-          <label className="text-xs font-medium text-slate-500 sm:col-span-2 xl:col-span-5">
+          <label className="text-xs font-medium text-slate-500 sm:col-span-2 xl:col-span-4">
             {t("inventory.description")}
             <input
               maxLength={2000}
@@ -320,12 +306,9 @@ export const InventoryPage: React.FC = () => {
           </p>
         ) : filteredItems.length ? (
           <div className="max-w-full overflow-x-auto">
-            <table className="data-table w-full min-w-[900px] border-collapse text-left">
+            <table className="data-table w-full min-w-[760px] border-collapse text-left">
               <thead className="bg-slate-50 dark:bg-slate-800">
                 <tr>
-                  <th className="px-4 py-3.5 sm:px-5">
-                    {t("inventory.itemNumber")}
-                  </th>
                   <th className="px-4 py-3.5 sm:px-5">
                     {t("inventory.name")}
                   </th>
@@ -349,9 +332,6 @@ export const InventoryPage: React.FC = () => {
                     key={item.id}
                     className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30"
                   >
-                    <td className="px-4 py-3 sm:px-5 font-mono text-xs">
-                      {item.itemNumber || "—"}
-                    </td>
                     <td className="px-4 py-3 sm:px-5">
                       <p className="font-medium">{item.name}</p>
                       {item.description && item.description !== item.name && (
@@ -413,17 +393,6 @@ export const InventoryPage: React.FC = () => {
         >
           <form onSubmit={(event) => void saveEdit(event)} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="text-xs font-medium text-slate-500">
-                {t("inventory.itemNumber")}
-                <input
-                  value={editForm.itemNumber}
-                  maxLength={120}
-                  onChange={(event) =>
-                    setEditForm({ ...editForm, itemNumber: event.target.value })
-                  }
-                  className={field}
-                />
-              </label>
               <label className="text-xs font-medium text-slate-500 sm:col-span-2">
                 {t("inventory.name")}
                 <input

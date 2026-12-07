@@ -26,7 +26,7 @@ try {
     format: "cjs",
     outfile: financialBundle,
   });
-  const { calculateFinancialAnalysis } = require(financialBundle);
+  const { calculateFinancialAnalysis, calculateMatrixItemDistribution } = require(financialBundle);
   const suppliers = [
     { id: "a", name: "A" },
     { id: "b", name: "B" },
@@ -107,6 +107,31 @@ try {
   assert.equal(allSelected.suppliers[0].differenceAmount, null);
   assert.equal(allSelected.suppliers[0].differencePercent, null);
   assert.equal(allSelected.suppliers[0].participationPercent > 0, true);
+  const fullMatrixDistribution = calculateMatrixItemDistribution(
+    financialItems,
+    suppliers,
+  );
+  const filteredPieItems = fullMatrixDistribution.filter((part) =>
+    ["one", "partial"].includes(part.itemId),
+  );
+  assert.equal(filteredPieItems.length, 2);
+  assert.ok(
+    Math.abs(
+      filteredPieItems.find((part) => part.itemId === "one").sharePercent -
+        (2.5 / 7.5) * 100,
+    ) < 1e-10,
+    "filtered pie items keep their percentage against the complete matrix",
+  );
+  assert.ok(
+    Math.abs(
+      filteredPieItems.find((part) => part.itemId === "partial").sharePercent -
+        0,
+    ) < 1e-10,
+  );
+  assert.ok(
+    filteredPieItems.reduce((sum, part) => sum + part.sharePercent, 0) < 100,
+    "filtering pie items does not renormalize the complete-matrix percentages",
+  );
   assert.equal(allSelected.distribution.length, 3);
   assert.deepEqual(
     allSelected.distribution.map((part) => part.total),

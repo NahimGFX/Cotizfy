@@ -11,6 +11,9 @@ const api: ElectronAPI = {
   getAppPalette: () => ipcRenderer.invoke("app:getPalette"),
   setAppPalette: (palette: ColorPalette) =>
     ipcRenderer.invoke("app:setPalette", palette),
+  getCompanyLogo: () => ipcRenderer.invoke("app:getCompanyLogo"),
+  setCompanyLogo: (dataUrl: string | null) =>
+    ipcRenderer.invoke("app:setCompanyLogo", dataUrl),
 
   checkDbConnection: () => ipcRenderer.invoke("db:checkConnection"),
 
@@ -39,6 +42,10 @@ const api: ElectronAPI = {
     ipcRenderer.invoke("analysis:exportPdf", report),
   exportQuotationPdf: (quotationId, language) =>
     ipcRenderer.invoke("quotations:exportPdf", quotationId, language),
+  exportComparisonArchive: (projectId, language) =>
+    ipcRenderer.invoke("comparison:exportArchive", projectId, language),
+  importComparisonArchive: (language) =>
+    ipcRenderer.invoke("comparison:importArchive", language),
   getInventoryItems: () => ipcRenderer.invoke("inventory:getAll"),
   saveInventoryItem: (data) => ipcRenderer.invoke("inventory:save", data),
   deleteInventoryItem: (id) => ipcRenderer.invoke("inventory:delete", id),

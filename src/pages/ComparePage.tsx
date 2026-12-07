@@ -4,6 +4,8 @@ import {
   AlertCircle,
   Archive,
   Download,
+  FileDown,
+  FileUp,
   FileSpreadsheet,
   GitCompareArrows,
 } from "lucide-react";
@@ -33,7 +35,7 @@ interface ComparePageProps {
   onNavigateToProjects: () => void;
   activeProjectId: string | null;
   onManageSuppliers: (project: ProjectSummary) => void;
-  onImportComplete: () => void;
+  onImportComplete: (projectId?: string) => void | Promise<void>;
 }
 const card = "surface-card p-4";
 
@@ -58,6 +60,9 @@ export const ComparePage: React.FC<ComparePageProps> = ({
   const [inventoryNotice, setInventoryNotice] = useState("");
   const [exportNotice, setExportNotice] = useState("");
   const [exportingExcel, setExportingExcel] = useState(false);
+  const [archiveBusy, setArchiveBusy] = useState(false);
+  const [archiveNotice, setArchiveNotice] = useState("");
+  const [archiveError, setArchiveError] = useState("");
   useEffect(() => {
     if (
       activeProjectId &&
@@ -232,6 +237,60 @@ export const ComparePage: React.FC<ComparePageProps> = ({
     }
   };
 
+  const exportComparisonArchive = async () => {
+    if (!selectedProject || archiveBusy) return;
+    setArchiveBusy(true);
+    setArchiveNotice("");
+    setArchiveError("");
+    try {
+      const result = await api.exportComparisonArchive(
+        selectedProject.id,
+        i18n.language === "en" ? "en" : "es",
+      );
+      if (result.success) {
+        if (result.data?.saved) setArchiveNotice(t("compare.archiveExportSuccess"));
+      } else setArchiveError(result.error || t("compare.archiveExportError"));
+    } catch (error) {
+      setArchiveError(
+        error instanceof Error ? error.message : t("compare.archiveExportError"),
+      );
+    } finally {
+      setArchiveBusy(false);
+    }
+  };
+
+  const importComparisonArchive = async () => {
+    if (archiveBusy) return;
+    setArchiveBusy(true);
+    setArchiveNotice("");
+    setArchiveError("");
+    try {
+      const result = await api.importComparisonArchive(
+        i18n.language === "en" ? "en" : "es",
+      );
+      if (!result.success) {
+        setArchiveError(result.error || t("compare.archiveImportError"));
+      } else if (result.data?.imported && result.data.projectId) {
+        await onImportComplete(result.data.projectId);
+        setProjectId(result.data.projectId);
+        setReloadItems((value) => value + 1);
+        setArchiveNotice(
+          t("compare.archiveImportSuccess", {
+            project: result.data.projectName,
+            items: result.data.itemCount,
+            suppliers: result.data.supplierCount,
+          }),
+        );
+      }
+    } catch (error) {
+      setArchiveError(
+        error instanceof Error ? error.message : t("compare.archiveImportError"),
+      );
+    } finally {
+      setArchiveBusy(false);
+    }
+  };
+
   return (
     <div className="page-content max-w-[1680px] space-y-6">
       <PageHeader
@@ -306,6 +365,24 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                       ? t("common.loading")
                       : t("compare.exportExcel")}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => void exportComparisonArchive()}
+                    disabled={archiveBusy || itemsLoading || items.length === 0}
+                    className="inline-flex items-center gap-2 rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50 dark:border-blue-900 dark:text-blue-300 dark:hover:bg-blue-950/40"
+                  >
+                    <FileDown className="h-4 w-4" />
+                    {t("compare.exportArchive")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void importComparisonArchive()}
+                    disabled={archiveBusy || itemsLoading}
+                    className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <FileUp className="h-4 w-4" />
+                    {t("compare.importArchive")}
+                  </button>
                 </div>
               )}
             </div>
@@ -332,6 +409,16 @@ export const ComparePage: React.FC<ComparePageProps> = ({
             >
               {exportNotice}
             </p>
+          )}
+          {archiveNotice && (
+            <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
+              {archiveNotice}
+            </p>
+          )}
+          {archiveError && (
+            <div role="alert" className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
+              <AlertCircle className="h-4 w-4 shrink-0" />{archiveError}
+            </div>
           )}
           {itemsError && (
             <div
@@ -375,13 +462,13 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                       tabIndex={0}
                       className="max-w-full overflow-auto focus-visible:rounded-xl"
                     >
-                      <table className="data-table w-full min-w-max border-collapse text-left text-xs text-slate-700 dark:text-slate-200">
+                      <table className="data-table w-full min-w-max border-separate border-spacing-0 text-left text-xs text-slate-700 dark:text-slate-200">
                         <thead className="sticky top-0 z-10 bg-slate-50 shadow-sm dark:bg-slate-800">
                           <tr>
-                            <th rowSpan={2} className="p-3">
+                            <th rowSpan={2} className="sticky left-0 z-20 border-r border-slate-200 bg-slate-50 p-3 shadow-[3px_0_5px_-3px_rgba(15,23,42,0.35)] dark:border-slate-700 dark:bg-slate-800">
                               ITEM
                             </th>
-                            <th rowSpan={2} className="min-w-52 p-3">
+                            <th rowSpan={2} className="w-72 max-w-72 p-3">
                               {t("excel.description")}
                             </th>
                             <th rowSpan={2} className="p-3">
@@ -424,12 +511,19 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                           {comparison.items.map((entry) => (
                             <tr
                               key={entry.item.id}
-                              className="hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                              className="group hover:bg-slate-50 dark:hover:bg-slate-800/50"
                             >
-                              <td className="p-3 font-medium">
+                              <td className="sticky left-0 z-[1] border-r border-slate-200 bg-white p-3 font-medium shadow-[3px_0_5px_-3px_rgba(15,23,42,0.25)] group-hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:group-hover:bg-slate-800/50">
                                 {entry.item.itemNumber}
                               </td>
-                              <td className="p-3">{entry.item.description}</td>
+                              <td className="max-w-72 p-3">
+                                <span
+                                  className="block max-w-72 truncate"
+                                  title={entry.item.description}
+                                >
+                                  {entry.item.description}
+                                </span>
+                              </td>
                               <td className="p-3">
                                 {formatNumber(entry.item.quantity, 3, locale)}
                               </td>

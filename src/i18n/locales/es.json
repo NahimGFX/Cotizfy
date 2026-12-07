@@ -195,6 +195,12 @@
     "exportExcel": "Exportar tabla a Excel",
     "excelExportSuccess": "La tabla comparativa se exportó a Excel.",
     "excelExportError": "No se pudo exportar la tabla a Excel.",
+    "exportArchive": "Exportar comparación",
+    "importArchive": "Importar comparación",
+    "archiveExportSuccess": "La comparación se exportó correctamente.",
+    "archiveExportError": "No se pudo exportar la comparación.",
+    "archiveImportSuccess": "Se creó el proyecto «{{project}}» con {{items}} partidas y {{suppliers}} proveedores.",
+    "archiveImportError": "No se pudo importar la comparación.",
     "unitPriceAndTotals": "Los precios vacíos no se tratan como cero. El mínimo se compara por precio unitario.",
     "noQuote": "Sin cotización",
     "tie": "Empate",
@@ -276,6 +282,18 @@
       "system": "Automático (Sistema)",
       "systemDesc": "Sincronizado con la preferencia del sistema operativo",
       "changedNotification": "Tema actualizado correctamente"
+    },
+    "companyLogo": {
+      "title": "Logotipo de la empresa",
+      "description": "Se incluirá automáticamente en los PDF de análisis y cotizaciones.",
+      "choose": "Subir logotipo",
+      "change": "Cambiar logotipo",
+      "remove": "Quitar",
+      "previewAlt": "Vista previa del logotipo",
+      "noLogo": "No hay un logotipo configurado",
+      "fileHelp": "Formatos PNG, JPG o WebP; máximo 2 MB.",
+      "saved": "Logotipo actualizado correctamente.",
+      "error": "No se pudo actualizar el logotipo. Verifica el formato y el tamaño del archivo."
     },
     "language": {
       "title": "Idioma de la Interfaz",

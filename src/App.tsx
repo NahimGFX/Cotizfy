@@ -143,7 +143,10 @@ export const App: React.FC = () => {
                   setEditingProject(project);
                   setIsCreateModalOpen(true);
                 }}
-                onImportComplete={loadProjects}
+                onImportComplete={async (importedProjectId) => {
+                  await loadProjects();
+                  if (importedProjectId) setActiveProjectId(importedProjectId);
+                }}
                 onNavigateToProjects={() => setCurrentTab("projects")}
               />
             )}

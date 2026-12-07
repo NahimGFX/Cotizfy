@@ -14,6 +14,8 @@ const dummyApi: ElectronAPI = {
   setAppTheme: async () => true,
   getAppPalette: async () => "classic",
   setAppPalette: async () => true,
+  getCompanyLogo: async () => null,
+  setCompanyLogo: async () => true,
   checkDbConnection: async () => ({
     connected: true,
     message: "Browser memory mode",
@@ -53,6 +55,14 @@ const dummyApi: ElectronAPI = {
   exportQuotationPdf: async () => ({
     success: false,
     error: "PDF export is only available in the desktop app.",
+  }),
+  exportComparisonArchive: async () => ({
+    success: false,
+    error: "Comparison archives are only available in the desktop app.",
+  }),
+  importComparisonArchive: async () => ({
+    success: false,
+    error: "Comparison archives are only available in the desktop app.",
   }),
   getInventoryItems: async () => ({ success: true, data: [] }),
   saveInventoryItem: async (data) => ({

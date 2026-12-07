@@ -199,6 +199,8 @@ export interface ElectronAPI {
   setAppTheme: (theme: ThemeMode) => Promise<boolean>;
   getAppPalette: () => Promise<ColorPalette>;
   setAppPalette: (palette: ColorPalette) => Promise<boolean>;
+  getCompanyLogo: () => Promise<string | null>;
+  setCompanyLogo: (dataUrl: string | null) => Promise<boolean>;
 
   // Database status
   checkDbConnection: () => Promise<{ connected: boolean; message?: string }>;
@@ -267,6 +269,21 @@ export interface ElectronAPI {
     quotationId: string,
     language: "es" | "en",
   ) => Promise<IpcResponse<{ saved: boolean }>>;
+  exportComparisonArchive: (
+    projectId: string,
+    language: "es" | "en",
+  ) => Promise<IpcResponse<{ saved: boolean }>>;
+  importComparisonArchive: (
+    language: "es" | "en",
+  ) => Promise<
+    IpcResponse<{
+      imported: boolean;
+      projectId?: string;
+      projectName?: string;
+      itemCount?: number;
+      supplierCount?: number;
+    }>
+  >;
   getInventoryItems: () => Promise<IpcResponse<InventoryItemRecord[]>>;
   saveInventoryItem: (data: {
     id?: string;

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Globe,
@@ -11,9 +11,11 @@ import {
   Moon,
   Laptop,
   Palette,
+  ImagePlus,
+  Trash2,
 } from "lucide-react";
 import { switchLanguage } from "../i18n";
-import { checkDatabase } from "../services/api";
+import { api, checkDatabase } from "../services/api";
 import { useTheme } from "../context/ThemeContext";
 import type { ColorPalette, ThemeMode } from "../../electron/preload/types";
 import { PageHeader } from "../components/common/PageHeader";
@@ -29,6 +31,54 @@ export const SettingsPage: React.FC = () => {
   const [savedLangNotice, setSavedLangNotice] = useState<boolean>(false);
   const [savedThemeNotice, setSavedThemeNotice] = useState<boolean>(false);
   const [savedPaletteNotice, setSavedPaletteNotice] = useState<boolean>(false);
+  const [companyLogo, setCompanyLogo] = useState<string | null>(null);
+  const [logoBusy, setLogoBusy] = useState(false);
+  const [logoNotice, setLogoNotice] = useState<"saved" | "error" | null>(null);
+  const logoInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    api.getCompanyLogo().then(setCompanyLogo).catch(() => setCompanyLogo(null));
+  }, []);
+
+  const handleLogoFile = async (file?: File) => {
+    if (!file) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
+      setLogoNotice("error");
+      return;
+    }
+    setLogoBusy(true);
+    setLogoNotice(null);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Invalid logo file"));
+        reader.onerror = () => reject(reader.error || new Error("Could not read logo file"));
+        reader.readAsDataURL(file);
+      });
+      if (!(await api.setCompanyLogo(dataUrl))) throw new Error("Could not save logo");
+      setCompanyLogo(dataUrl);
+      setLogoNotice("saved");
+    } catch {
+      setLogoNotice("error");
+    } finally {
+      setLogoBusy(false);
+      if (logoInputRef.current) logoInputRef.current.value = "";
+    }
+  };
+
+  const removeCompanyLogo = async () => {
+    setLogoBusy(true);
+    setLogoNotice(null);
+    try {
+      if (!(await api.setCompanyLogo(null))) throw new Error("Could not remove logo");
+      setCompanyLogo(null);
+      setLogoNotice("saved");
+    } catch {
+      setLogoNotice("error");
+    } finally {
+      setLogoBusy(false);
+    }
+  };
 
   const testDb = async () => {
     setChecking(true);
@@ -327,6 +377,30 @@ export const SettingsPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      <section className="surface-card space-y-4 p-6 transition-colors">
+        <div className="flex items-center gap-3 border-b border-slate-100 pb-3 dark:border-slate-800">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-400"><ImagePlus className="h-4 w-4" /></div>
+          <div>
+            <h3 className="text-base font-semibold text-slate-900 dark:text-white">{t("settings.companyLogo.title")}</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{t("settings.companyLogo.description")}</p>
+          </div>
+        </div>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-h-24 min-w-48 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/50">
+            {companyLogo ? <img src={companyLogo} alt={t("settings.companyLogo.previewAlt")} className="max-h-20 max-w-56 object-contain" /> : <span className="text-sm text-slate-500 dark:text-slate-400">{t("settings.companyLogo.noLogo")}</span>}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <input ref={logoInputRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(event) => void handleLogoFile(event.target.files?.[0])} />
+            <button type="button" disabled={logoBusy} onClick={() => logoInputRef.current?.click()} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:opacity-50 dark:bg-blue-600 dark:hover:bg-blue-500">
+              <ImagePlus className="h-4 w-4" />{t(companyLogo ? "settings.companyLogo.change" : "settings.companyLogo.choose")}
+            </button>
+            {companyLogo && <button type="button" disabled={logoBusy} onClick={() => void removeCompanyLogo()} className="inline-flex items-center gap-2 rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/40"><Trash2 className="h-4 w-4" />{t("settings.companyLogo.remove")}</button>}
+          </div>
+        </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400">{t("settings.companyLogo.fileHelp")}</p>
+        {logoNotice && <p role={logoNotice === "error" ? "alert" : "status"} className={`text-sm ${logoNotice === "error" ? "text-red-600 dark:text-red-400" : "text-emerald-700 dark:text-emerald-400"}`}>{t(`settings.companyLogo.${logoNotice}`)}</p>}
+      </section>
 
       {/* SQLite & Prisma Database Section */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs space-y-4 transition-colors">

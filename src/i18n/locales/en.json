@@ -195,6 +195,12 @@
     "exportExcel": "Export table to Excel",
     "excelExportSuccess": "The comparison table was exported to Excel.",
     "excelExportError": "Could not export the table to Excel.",
+    "exportArchive": "Export comparison",
+    "importArchive": "Import comparison",
+    "archiveExportSuccess": "The comparison was exported successfully.",
+    "archiveExportError": "Could not export the comparison.",
+    "archiveImportSuccess": "Project “{{project}}” was created with {{items}} items and {{suppliers}} suppliers.",
+    "archiveImportError": "Could not import the comparison.",
     "unitPriceAndTotals": "Blank prices are not treated as zero. Lowest price is based on unit price.",
     "noQuote": "No quote",
     "tie": "Tie",
@@ -276,6 +282,18 @@
       "system": "Automatic (System)",
       "systemDesc": "Synchronized with your operating system preference",
       "changedNotification": "Theme updated successfully"
+    },
+    "companyLogo": {
+      "title": "Company logo",
+      "description": "Automatically included in analysis and quotation PDFs.",
+      "choose": "Upload logo",
+      "change": "Change logo",
+      "remove": "Remove",
+      "previewAlt": "Logo preview",
+      "noLogo": "No logo configured",
+      "fileHelp": "PNG, JPG, or WebP; up to 2 MB.",
+      "saved": "Logo updated successfully.",
+      "error": "Could not update the logo. Check the file type and size."
     },
     "language": {
       "title": "Interface Language",

@@ -89,7 +89,7 @@ export const QuoterPage: React.FC = () => {
       const matchesCurrency = item.currency === currency;
       const matchesSearch =
         !query ||
-        [item.itemNumber, item.name, item.description]
+        [item.name, item.description]
           .filter(Boolean)
           .some((value) => value!.toLocaleLowerCase(locale).includes(query));
       return matchesCurrency && matchesSearch;
@@ -297,7 +297,7 @@ export const QuoterPage: React.FC = () => {
       )}
 
       <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(300px,0.75fr)_minmax(0,1.6fr)]">
-        <section className="surface-card min-w-0 overflow-hidden">
+        <section className="surface-card min-w-0 self-start overflow-hidden">
           <div className="border-b border-slate-100 p-4 dark:border-slate-800">
             <h2 className="font-semibold">{t("quoter.inventoryTitle")}</h2>
             <p className="mt-1 text-xs text-slate-500">
@@ -330,7 +330,6 @@ export const QuoterPage: React.FC = () => {
                         {item.name}
                       </p>
                       <p className="mt-1 truncate text-xs text-slate-500">
-                        {item.itemNumber ? `${item.itemNumber} · ` : ""}
                         {item.unit} ·{" "}
                         {formatCurrency(item.unitPrice, item.currency, locale)}
                       </p>
@@ -424,10 +423,9 @@ export const QuoterPage: React.FC = () => {
           </div>
 
             <div className="mx-1 max-w-full overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700 sm:mx-2">
-            <table className="data-table w-full min-w-[820px] border-collapse text-left text-xs">
+            <table className="data-table w-full min-w-[720px] border-collapse text-left text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800">
                 <tr>
-                  <th className="px-2.5 py-3">{t("inventory.itemNumber")}</th>
                   <th className="px-2.5 py-3">{t("matrix.description")}</th>
                   <th className="px-2.5 py-3">{t("inventory.unit")}</th>
                   <th className="px-2.5 py-3">{t("quoter.quantity")}</th>
@@ -443,15 +441,6 @@ export const QuoterPage: React.FC = () => {
                     className={removingLineKeys.has(line.key) ? "quotation-line-removing" : "quotation-line-enter"}
                     onAnimationEnd={() => finishRemovingLine(line.key)}
                   >
-                    <td className="px-2 py-1.5">
-                      <input
-                        value={line.itemNumber}
-                        onChange={(event) =>
-                          updateLine(line.key, "itemNumber", event.target.value)
-                        }
-                        className={`${field} min-w-24`}
-                      />
-                    </td>
                     <td className="px-2 py-1.5">
                       <input
                         required
@@ -525,7 +514,7 @@ export const QuoterPage: React.FC = () => {
                 ))}
                 {!lines.length && (
                   <tr>
-                    <td colSpan={7} className="p-8 text-center text-slate-500">
+                    <td colSpan={6} className="p-8 text-center text-slate-500">
                       {t("quoter.noLines")}
                     </td>
                   </tr>
@@ -638,10 +627,9 @@ export const QuoterPage: React.FC = () => {
               </button>
             </div>
             <div className="mx-1 max-w-full overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700 sm:mx-2">
-              <table className="data-table w-full min-w-[820px] border-collapse text-left text-xs">
+              <table className="data-table w-full min-w-[720px] border-collapse text-left text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-800">
                   <tr>
-                    <th className="p-2">{t("inventory.itemNumber")}</th>
                     <th className="p-2">{t("matrix.description")}</th>
                     <th className="p-2">{t("inventory.unit")}</th>
                     <th className="p-2">{t("quoter.quantity")}</th>
@@ -657,13 +645,6 @@ export const QuoterPage: React.FC = () => {
                       className={removingLineKeys.has(line.key) ? "quotation-line-removing" : "quotation-line-enter"}
                       onAnimationEnd={() => finishRemovingLine(line.key)}
                     >
-                      <td className="p-2">
-                        <input
-                          value={line.itemNumber}
-                          onChange={(event) => updateLine(line.key, "itemNumber", event.target.value)}
-                          className={`${field} min-w-24`}
-                        />
-                      </td>
                       <td className="p-2">
                         <input
                           required

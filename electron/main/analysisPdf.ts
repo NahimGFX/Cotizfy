@@ -118,7 +118,10 @@ const escapeHtml = (value: string): string =>
     return entities[character];
   });
 
-export function buildAnalysisPdfHtml(report: AnalysisPdfReportData): string {
+export function buildAnalysisPdfHtml(
+  report: AnalysisPdfReportData,
+  companyLogoDataUrl: string | null = null,
+): string {
   const { labels, locale, currency } = report;
   const money = (value: number | null): string => {
     if (value === null) return "—";
@@ -252,6 +255,8 @@ export function buildAnalysisPdfHtml(report: AnalysisPdfReportData): string {
     * { box-sizing: border-box; }
     body { margin: 0; color: #172033; font-family: "Segoe UI", Arial, sans-serif; font-size: 10px; }
     header { display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid ${report.accentColor}; padding-bottom:12px; margin-bottom:16px; }
+    .header-right { display:flex; align-items:flex-start; gap:18px; }
+    .company-logo { display:block; max-width:130px; max-height:56px; object-fit:contain; }
     .brand { color:${report.accentColor}; font-size:10px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; }
     h1 { margin:5px 0 0; font-size:22px; letter-spacing:-.03em; }
     .date { color:#64748b; text-align:right; font-size:9px; }
@@ -291,7 +296,7 @@ export function buildAnalysisPdfHtml(report: AnalysisPdfReportData): string {
 <body>
   <header>
     <div><div class="brand">Cotizfy</div><h1>${text(labels.title)}</h1></div>
-    <div class="date">${text(labels.generatedAt)}<br><strong>${text(generatedDate)}</strong></div>
+    <div class="header-right">${companyLogoDataUrl ? `<img class="company-logo" src="${escapeHtml(companyLogoDataUrl)}" alt="Company logo">` : ""}<div class="date">${text(labels.generatedAt)}<br><strong>${text(generatedDate)}</strong></div></div>
   </header>
   <dl class="meta">
     <div><dt>${text(labels.project)}:</dt><dd>${text(report.projectName)}</dd></div>

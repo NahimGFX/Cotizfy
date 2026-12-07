@@ -1,6 +1,6 @@
 {
   "name": "cotizfy",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Aplicación de escritorio para importar, analizar y comparar matrices de precios y presupuestos",
   "author": "Nahim <nahim@cotizfy.com>",
   "main": "dist-electron/main/index.js",
@@ -14,7 +14,8 @@
     "build": "npm run build:renderer && npm run build:electron",
     "test:excel-import": "node scripts/test-excel-import.mjs",
     "test:price-comparison": "node scripts/test-price-comparison.mjs",
-    "test": "npm run test:excel-import && npm run test:price-comparison",
+    "test:comparison-archive": "node scripts/test-comparison-archive.mjs",
+    "test": "npm run test:excel-import && npm run test:price-comparison && npm run test:comparison-archive",
     "build:renderer": "tsc --noEmit && vite build",
     "build:electron": "tsup electron/main/index.ts electron/preload/index.ts --format cjs --out-dir dist-electron --external electron --external @prisma/client",
     "prisma:generate": "prisma generate",
