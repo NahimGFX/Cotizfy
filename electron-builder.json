@@ -3,11 +3,21 @@
   "productName": "Cotizfy",
   "copyright": "Copyright © 2026 Cotizfy",
   "directories": {
+    "buildResources": "public",
     "output": "release"
   },
   "artifactName": "Cotizfy-Setup-${version}-${arch}.${ext}",
   "asar": true,
   "asarUnpack": ["**/*.node"],
+  "fileAssociations": [
+    {
+      "ext": ["cotz", "cotizfy"],
+      "name": "CotizfyProject",
+      "description": "Cotizfy project file",
+      "icon": "cotizfy-project.ico",
+      "role": "Editor"
+    }
+  ],
   "files": [
     "dist/**/*",
     "dist-electron/**/*",
@@ -32,6 +42,7 @@
     }
   ],
   "win": {
+    "icon": "cotizfy.ico",
     "target": [
       {
         "target": "nsis",
@@ -41,6 +52,7 @@
   },
   "nsis": {
     "oneClick": false,
+    "perMachine": true,
     "allowToChangeInstallationDirectory": true,
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,

@@ -24,6 +24,9 @@ export const App: React.FC = () => {
     null,
   );
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [pendingArchivePath, setPendingArchivePath] = useState<string | null>(
+    null,
+  );
   const [notice, setNotice] = useState<{
     type: "success" | "error";
     message: string;
@@ -41,6 +44,15 @@ export const App: React.FC = () => {
   useEffect(() => {
     loadProjects();
   }, []);
+
+  useEffect(
+    () =>
+      api.onOpenComparisonArchive((filePath) => {
+        setPendingArchivePath(filePath);
+        setCurrentTab("compare");
+      }),
+    [],
+  );
 
   const removeProject = async (project: ProjectSummary) => {
     const confirmation = window.confirm(
@@ -125,6 +137,7 @@ export const App: React.FC = () => {
                   setIsCreateModalOpen(true);
                 }}
                 onDeleteProject={(project) => void removeProject(project)}
+                onImportComplete={loadProjects}
                 onSelectProject={(id) => {
                   setActiveProjectId(id);
                   setCurrentTab("compare");
@@ -143,6 +156,8 @@ export const App: React.FC = () => {
                   setEditingProject(project);
                   setIsCreateModalOpen(true);
                 }}
+                archiveFilePath={pendingArchivePath}
+                onArchiveFileHandled={() => setPendingArchivePath(null)}
                 onImportComplete={async (importedProjectId) => {
                   await loadProjects();
                   if (importedProjectId) setActiveProjectId(importedProjectId);

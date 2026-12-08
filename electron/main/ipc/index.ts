@@ -7,7 +7,9 @@ import { importExcelRows } from "../importer";
 import { analysisPdfReportSchema, buildAnalysisPdfHtml } from "../analysisPdf";
 import { buildQuotationPdfHtml } from "../quotationPdf";
 import {
+  COMPARISON_ARCHIVE_EXTENSIONS,
   createComparisonArchive,
+  isComparisonArchiveFilePath,
   parseComparisonArchive,
   restoreComparisonArchive,
 } from "../comparisonArchive";
@@ -41,6 +43,122 @@ async function getStoredCompanyLogo(): Promise<string | null> {
   }
 }
 
+async function waitForPdfImages(window: BrowserWindow): Promise<void> {
+  await window.webContents.executeJavaScript(`
+    Promise.all(Array.from(document.images).map(async (image) => {
+      if (typeof image.decode === "function") {
+        try {
+          await image.decode();
+        } catch {
+          // Keep PDF export available if an optional image cannot be decoded.
+        }
+      } else if (!image.complete) {
+        await new Promise((resolve) => {
+          image.addEventListener("load", resolve, { once: true });
+          image.addEventListener("error", resolve, { once: true });
+        });
+      }
+    }));
+  `);
+}
+
+async function importComparisonArchiveFile(
+  mainWindow: BrowserWindow,
+  filePath: unknown,
+  language: "es" | "en",
+) {
+  if (typeof filePath !== "string" || !isComparisonArchiveFilePath(filePath)) {
+    return {
+      success: false,
+      error:
+        language === "es"
+          ? "Selecciona un archivo de proyecto .cotz válido."
+          : "Select a valid .cotz project file.",
+    };
+  }
+
+  try {
+    const file = await fs.promises.stat(filePath);
+    if (file.size > 50 * 1024 * 1024)
+      throw new Error(
+        language === "es"
+          ? "El archivo .cotz supera el límite de 50 MB."
+          : "The .cotz file exceeds the 50 MB limit.",
+      );
+
+    const contents = await fs.promises.readFile(filePath, "utf8");
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(contents);
+    } catch {
+      throw new Error(
+        language === "es"
+          ? "El archivo .cotz está dañado o no contiene datos válidos."
+          : "The .cotz file is damaged or does not contain valid data.",
+      );
+    }
+
+    let archive;
+    try {
+      archive = parseComparisonArchive(parsedJson);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "";
+      if (reason.startsWith("Unsupported archive version"))
+        throw new Error(
+          language === "es"
+            ? "La versión de este archivo .cotz no es compatible con esta versión de Cotizfy."
+            : "This .cotz file version is not compatible with this version of Cotizfy.",
+        );
+      if (reason.startsWith("This is not a Cotizfy"))
+        throw new Error(
+          language === "es"
+            ? "El archivo no es un proyecto Cotizfy compatible."
+            : "The file is not a compatible Cotizfy project.",
+        );
+      throw new Error(
+        language === "es"
+          ? "El archivo .cotz es inválido o incompatible. Comprueba que sea un proyecto Cotizfy válido."
+          : "The .cotz file is invalid or incompatible. Check that it is a valid Cotizfy project.",
+      );
+    }
+
+    const confirmation = await dialog.showMessageBox(mainWindow, {
+      type: "question",
+      buttons:
+        language === "es"
+          ? ["Importar proyecto", "Cancelar"]
+          : ["Import project", "Cancel"],
+      defaultId: 1,
+      cancelId: 1,
+      title: language === "es" ? "Confirmar importación" : "Confirm import",
+      message:
+        language === "es"
+          ? `¿Importar el proyecto «${archive.project.name}»?`
+          : `Import the “${archive.project.name}” project?`,
+      detail:
+        language === "es"
+          ? `Se creará un proyecto nuevo con ${archive.items.length} partidas y ${archive.suppliers.length} proveedores. Los datos actuales no se modificarán.`
+          : `A new project will be created with ${archive.items.length} items and ${archive.suppliers.length} suppliers. Existing data will not be changed.`,
+    });
+    if (confirmation.response !== 0)
+      return { success: true, data: { imported: false } };
+
+    const result = await restoreComparisonArchive(getPrismaClient(), archive);
+    return { success: true, data: { imported: true, ...result } };
+  } catch (error) {
+    console.error("Failed to import Cotizfy project file:", error);
+    return {
+      success: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : language === "es"
+            ? "No se pudo importar el archivo .cotz."
+            : "Could not import the .cotz file.",
+    };
+  }
+}
+
 export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   // App info
   ipcMain.handle("app:getVersion", () => app.getVersion());
@@ -67,14 +185,14 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
         const saveResult = await dialog.showSaveDialog(mainWindow, {
           title:
             language === "es"
-              ? "Exportar comparación Cotizfy"
-              : "Export Cotizfy comparison",
+              ? "Exportar proyecto Cotizfy"
+              : "Export Cotizfy project",
           defaultPath: path.join(
             app.getPath("documents"),
-            `${safeName}.cotizfy`,
+            `${safeName}.cotz`,
           ),
           buttonLabel: language === "es" ? "Exportar" : "Export",
-          filters: [{ name: "Cotizfy comparison", extensions: ["cotizfy"] }],
+          filters: [{ name: "Cotizfy project", extensions: ["cotz"] }],
         });
         if (saveResult.canceled || !saveResult.filePath)
           return { success: true, data: { saved: false } };
@@ -85,7 +203,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
         );
         return { success: true, data: { saved: true } };
       } catch (error) {
-        console.error("Failed to export Cotizfy comparison:", error);
+        console.error("Failed to export Cotizfy project:", error);
         return {
           success: false,
           error:
@@ -95,84 +213,36 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     },
   );
 
+  ipcMain.handle("comparison:importArchive", async (_event, language: unknown) => {
+    if (language !== "es" && language !== "en")
+      return { success: false, error: "Invalid project import language." };
+    const selection = await dialog.showOpenDialog(mainWindow, {
+      title:
+        language === "es"
+          ? "Importar proyecto Cotizfy"
+          : "Import Cotizfy project",
+      properties: ["openFile"],
+      filters: [
+        {
+          name: "Cotizfy project",
+          extensions: COMPARISON_ARCHIVE_EXTENSIONS.map((extension) =>
+            extension.slice(1),
+          ),
+        },
+      ],
+    });
+    const filePath = selection.filePaths[0];
+    if (selection.canceled || !filePath)
+      return { success: true, data: { imported: false } };
+    return importComparisonArchiveFile(mainWindow, filePath, language);
+  });
+
   ipcMain.handle(
-    "comparison:importArchive",
-    async (_event, language: unknown) => {
+    "comparison:importArchiveFromPath",
+    async (_event, filePath: unknown, language: unknown) => {
       if (language !== "es" && language !== "en")
-        return { success: false, error: "Invalid comparison import language." };
-      try {
-        const selection = await dialog.showOpenDialog(mainWindow, {
-          title:
-            language === "es"
-              ? "Importar comparación Cotizfy"
-              : "Import Cotizfy comparison",
-          properties: ["openFile"],
-          filters: [{ name: "Cotizfy comparison", extensions: ["cotizfy"] }],
-        });
-        const filePath = selection.filePaths[0];
-        if (selection.canceled || !filePath)
-          return { success: true, data: { imported: false } };
-        if (fs.statSync(filePath).size > 50 * 1024 * 1024)
-          throw new Error(
-            language === "es"
-              ? "El archivo supera el límite de 50 MB."
-              : "The file exceeds the 50 MB limit.",
-          );
-
-        let archive: unknown;
-        try {
-          archive = parseComparisonArchive(
-            JSON.parse(await fs.promises.readFile(filePath, "utf8")),
-          );
-        } catch (error) {
-          console.error("Invalid Cotizfy comparison file:", error);
-          const reason =
-            error instanceof Error ? error.message : "Invalid comparison data.";
-          throw new Error(
-            language === "es"
-              ? `No se pudo validar el archivo Cotizfy: ${reason}`
-              : `Could not validate the Cotizfy file: ${reason}`,
-          );
-        }
-
-        const confirmation = await dialog.showMessageBox(mainWindow, {
-          type: "question",
-          buttons:
-            language === "es"
-              ? ["Importar proyecto", "Cancelar"]
-              : ["Import project", "Cancel"],
-          defaultId: 1,
-          cancelId: 1,
-          title: language === "es" ? "Confirmar importación" : "Confirm import",
-          message:
-            language === "es"
-              ? `¿Importar la comparación «${archive.project.name}»?`
-              : `Import the “${archive.project.name}” comparison?`,
-          detail:
-            language === "es"
-              ? `Se creará un proyecto nuevo con ${archive.items.length} partidas y ${archive.suppliers.length} proveedores. Los datos actuales no se modificarán.`
-              : `A new project will be created with ${archive.items.length} items and ${archive.suppliers.length} suppliers. Existing data will not be changed.`,
-        });
-        if (confirmation.response !== 0)
-          return { success: true, data: { imported: false } };
-
-        const result = await restoreComparisonArchive(
-          getPrismaClient(),
-          archive,
-        );
-        return { success: true, data: { imported: true, ...result } };
-      } catch (error) {
-        console.error("Failed to import Cotizfy comparison:", error);
-        return {
-          success: false,
-          error:
-            error instanceof Error
-              ? error.message
-              : language === "es"
-                ? "No se pudo importar la comparación."
-                : "Could not import the comparison.",
-        };
-      }
+        return { success: false, error: "Invalid project import language." };
+      return importComparisonArchiveFile(mainWindow, filePath, language);
     },
   );
 
@@ -235,6 +305,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
       await pdfWindow.loadURL(
         `data:text/html;charset=utf-8,${encodeURIComponent(html)}`,
       );
+      await waitForPdfImages(pdfWindow);
       const pdf = await pdfWindow.webContents.printToPDF({
         pageSize: "A4",
         landscape: true,
@@ -1363,6 +1434,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
         await pdfWindow.loadURL(
           `data:text/html;charset=utf-8,${encodeURIComponent(html)}`,
         );
+        await waitForPdfImages(pdfWindow);
         const pdf = await pdfWindow.webContents.printToPDF({
           pageSize: "A4",
           landscape: false,

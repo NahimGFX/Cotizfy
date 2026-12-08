@@ -1,5 +1,14 @@
 import { z } from "zod";
 import type { PrismaClient } from "@prisma/client";
+import path from "path";
+
+export const COMPARISON_ARCHIVE_EXTENSIONS = [".cotz", ".cotizfy"] as const;
+
+export function isComparisonArchiveFilePath(filePath: string): boolean {
+  return COMPARISON_ARCHIVE_EXTENSIONS.includes(
+    path.extname(filePath).toLocaleLowerCase() as (typeof COMPARISON_ARCHIVE_EXTENSIONS)[number],
+  );
+}
 
 const text = z.string().trim().min(1).max(100000);
 const nullableText = z.string().max(100000).nullable();
@@ -177,20 +186,38 @@ export async function restoreComparisonArchive(
   const archive = parseComparisonArchive(rawArchive);
   return prisma.$transaction(async (tx) => {
     const existingSuppliers = await tx.supplier.findMany();
-    const supplierByName = new Map(
-      existingSuppliers.map((supplier) => [
-        supplier.name.trim().toLocaleLowerCase(),
-        supplier,
-      ]),
-    );
+    const supplierCandidatesByName = new Map<
+      string,
+      (typeof existingSuppliers)[number][]
+    >();
+    for (const supplier of existingSuppliers) {
+      const key = supplier.name.trim().toLocaleLowerCase();
+      const candidates = supplierCandidatesByName.get(key) || [];
+      candidates.push(supplier);
+      supplierCandidatesByName.set(key, candidates);
+    }
+    const supplierByArchiveName = new Map<
+      string,
+      (typeof existingSuppliers)[number]
+    >();
     const suppliers = [];
     for (const sourceSupplier of archive.suppliers) {
       const key = sourceSupplier.name.trim().toLocaleLowerCase();
-      let supplier = supplierByName.get(key);
+      let supplier = supplierCandidatesByName.get(key)?.find(
+        (candidate) =>
+          candidate.name === sourceSupplier.name &&
+          candidate.contact === sourceSupplier.contact &&
+          candidate.email === sourceSupplier.email &&
+          candidate.phone === sourceSupplier.phone &&
+          candidate.color === sourceSupplier.color,
+      );
       if (!supplier) {
         supplier = await tx.supplier.create({ data: sourceSupplier });
-        supplierByName.set(key, supplier);
+        const candidates = supplierCandidatesByName.get(key) || [];
+        candidates.push(supplier);
+        supplierCandidatesByName.set(key, candidates);
       }
+      supplierByArchiveName.set(key, supplier);
       suppliers.push(supplier);
     }
 
@@ -222,7 +249,7 @@ export async function restoreComparisonArchive(
         },
       });
       const quotes = sourceItem.quotes.map((quote) => {
-        const supplier = supplierByName.get(
+        const supplier = supplierByArchiveName.get(
           quote.supplierName.trim().toLocaleLowerCase(),
         );
         if (!supplier) throw new Error("An item quote refers to a missing supplier.");

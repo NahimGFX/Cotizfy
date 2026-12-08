@@ -1,11 +1,10 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertCircle,
   Archive,
   Download,
   FileDown,
-  FileUp,
   FileSpreadsheet,
   GitCompareArrows,
 } from "lucide-react";
@@ -35,6 +34,8 @@ interface ComparePageProps {
   onNavigateToProjects: () => void;
   activeProjectId: string | null;
   onManageSuppliers: (project: ProjectSummary) => void;
+  archiveFilePath: string | null;
+  onArchiveFileHandled: () => void;
   onImportComplete: (projectId?: string) => void | Promise<void>;
 }
 const card = "surface-card p-4";
@@ -44,6 +45,8 @@ export const ComparePage: React.FC<ComparePageProps> = ({
   onNavigateToProjects,
   activeProjectId,
   onManageSuppliers,
+  archiveFilePath,
+  onArchiveFileHandled,
   onImportComplete,
 }) => {
   const { t, i18n } = useTranslation();
@@ -129,11 +132,6 @@ export const ComparePage: React.FC<ComparePageProps> = ({
     value === null
       ? "—"
       : formatCurrency(value, selectedProject?.currency || "USD", locale);
-  const importComplete = () => {
-    setReloadItems((value) => value + 1);
-    onImportComplete();
-  };
-
   const saveMatrixToInventory = async () => {
     if (!selectedProject || savingInventory) return;
     setSavingInventory(true);
@@ -259,14 +257,16 @@ export const ComparePage: React.FC<ComparePageProps> = ({
     }
   };
 
-  const importComparisonArchive = async () => {
+  const importComparisonArchiveFromPath = async (filePath: string) => {
     if (archiveBusy) return;
     setArchiveBusy(true);
     setArchiveNotice("");
     setArchiveError("");
     try {
-      const result = await api.importComparisonArchive(
-        i18n.language === "en" ? "en" : "es",
+      const language = i18n.language === "en" ? "en" : "es";
+      const result = await api.importComparisonArchiveFromPath(
+        filePath,
+        language,
       );
       if (!result.success) {
         setArchiveError(result.error || t("compare.archiveImportError"));
@@ -291,6 +291,17 @@ export const ComparePage: React.FC<ComparePageProps> = ({
     }
   };
 
+  const processingArchivePath = useRef<string | null>(null);
+  useEffect(() => {
+    if (!archiveFilePath || processingArchivePath.current === archiveFilePath)
+      return;
+    processingArchivePath.current = archiveFilePath;
+    void importComparisonArchiveFromPath(archiveFilePath).finally(() => {
+      processingArchivePath.current = null;
+      onArchiveFileHandled();
+    });
+  }, [archiveFilePath]);
+
   return (
     <div className="page-content max-w-[1680px] space-y-6">
       <PageHeader
@@ -310,6 +321,11 @@ export const ComparePage: React.FC<ComparePageProps> = ({
           >
             {t("projects.createButton")}
           </button>
+          {archiveError && (
+            <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-300">
+              {archiveError}
+            </p>
+          )}
         </div>
       ) : (
         <>
@@ -374,26 +390,20 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                     <FileDown className="h-4 w-4" />
                     {t("compare.exportArchive")}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => void importComparisonArchive()}
-                    disabled={archiveBusy || itemsLoading}
-                    className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                  >
-                    <FileUp className="h-4 w-4" />
-                    {t("compare.importArchive")}
-                  </button>
                 </div>
               )}
             </div>
-            {selectedProject && (
-              <ExcelImportPanel
-                project={selectedProject}
-                onManageSuppliers={() => onManageSuppliers(selectedProject)}
-                onImported={importComplete}
-              />
-            )}
           </section>
+          {selectedProject && (
+            <ExcelImportPanel
+              project={selectedProject}
+              onManageSuppliers={() => onManageSuppliers(selectedProject)}
+              onImported={() => {
+                setReloadItems((value) => value + 1);
+                void onImportComplete();
+              }}
+            />
+          )}
           {inventoryNotice && (
             <p
               role="status"

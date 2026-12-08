@@ -62,6 +62,7 @@ export const analysisPdfReportSchema: z.ZodType<AnalysisPdfReportData> =
         z.object({
           itemNumber: reportString,
           description: reportString,
+          supplierName: reportString,
           total: nonNegativeNumber,
           sharePercent: z.number().finite().nonnegative().max(100),
           color: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
@@ -92,6 +93,7 @@ export const analysisPdfReportSchema: z.ZodType<AnalysisPdfReportData> =
       itemsQuoted: reportString,
       itemComparison: reportString,
       costDistribution: reportString,
+      pieRepresentedTotal: reportString,
       item: reportString,
       description: reportString,
       quantity: reportString,
@@ -180,11 +182,15 @@ export function buildAnalysisPdfHtml(
       })
       .join("");
   })();
+  const pieRepresentedPercent = report.pieDistribution.reduce(
+    (sum, part) => sum + part.sharePercent,
+    0,
+  );
   const pieLegend = report.pieDistribution.length
     ? report.pieDistribution
         .map(
           (part) =>
-            `<div class="pie-row"><span class="swatch" style="background:${part.color}"></span><span class="pie-name"><strong>${text(part.itemNumber)}</strong><small>${text(part.description)}</small></span><span class="pie-value">${money(part.total)}<small>${percent(part.sharePercent)}</small></span></div>`,
+            `<div class="pie-row"><span class="swatch" style="background:${part.color}"></span><span class="pie-name"><strong>${text(part.itemNumber)}</strong><small>${text(part.description)}</small><small>${text(labels.supplier)}: ${text(part.supplierName)}</small></span><span class="pie-value">${money(part.total)}<small>${percent(part.sharePercent)}</small></span></div>`,
         )
         .join("")
     : `<div class="empty">${text(labels.noQuote)}</div>`;
@@ -290,6 +296,7 @@ export function buildAnalysisPdfHtml(
     .pie-name strong,.pie-value { font-size:9px; }
     .pie-name small,.pie-value small { margin-top:2px; color:#64748b; font-size:8px; }
     .pie-value { flex:0 0 auto; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+    .pie-total { margin:0; color:#64748b; font-size:9px; text-align:right; }
     footer { margin-top:20px; padding-top:8px; border-top:1px solid #e2e8f0; color:#94a3b8; font-size:8px; text-align:right; }
   </style>
 </head>
@@ -317,6 +324,7 @@ export function buildAnalysisPdfHtml(
       <svg class="pie-chart" viewBox="0 0 200 200" role="img" aria-label="${text(labels.costDistribution)}">${pieSectors}</svg>
       <div class="pie-legend">${pieLegend}</div>
     </div>
+    <p class="pie-total">${text(labels.pieRepresentedTotal)}: <strong>${percent(pieRepresentedPercent)}</strong></p>
   </section>
   <section>
     <h2>${text(labels.supplierAnalysis)}</h2>

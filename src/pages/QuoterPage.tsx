@@ -64,6 +64,12 @@ export const QuoterPage: React.FC = () => {
   const [notice, setNotice] = useState("");
   const locale = i18n.language === "en" ? "en-US" : "es-EC";
 
+  const normalizeSearchText = (value: string) =>
+    value
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLocaleLowerCase(locale);
+
   const load = async () => {
     setLoading(true);
     const [inventoryResult, quotationResult] = await Promise.all([
@@ -84,14 +90,14 @@ export const QuoterPage: React.FC = () => {
   }, []);
 
   const filteredInventory = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase(locale);
+    const query = normalizeSearchText(search.trim());
     return inventory.filter((item) => {
       const matchesCurrency = item.currency === currency;
       const matchesSearch =
         !query ||
         [item.name, item.description]
           .filter(Boolean)
-          .some((value) => value!.toLocaleLowerCase(locale).includes(query));
+          .some((value) => normalizeSearchText(value!).includes(query));
       return matchesCurrency && matchesSearch;
     });
   }, [inventory, currency, search, locale]);

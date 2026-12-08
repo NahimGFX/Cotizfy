@@ -29,6 +29,7 @@ try {
   });
   const {
     createComparisonArchive,
+    isComparisonArchiveFilePath,
     parseComparisonArchive,
     restoreComparisonArchive,
   } = require(archiveBundle);
@@ -63,10 +64,22 @@ try {
     },
   });
   const firstSupplier = await prisma.supplier.create({
-    data: { name: "Supplier One", contact: "Alex" },
+    data: {
+      name: "Supplier One",
+      contact: "Alex",
+      email: "alex@supplier-one.test",
+      phone: "+1-555-0101",
+      color: "#0d9488",
+    },
   });
   const secondSupplier = await prisma.supplier.create({
-    data: { name: "Supplier Two", email: "supplier@example.test" },
+    data: {
+      name: "Supplier Two",
+      contact: "Taylor",
+      email: "supplier@example.test",
+      phone: "+1-555-0102",
+      color: "#2563eb",
+    },
   });
   const catalogSupplier = await prisma.supplier.create({
     data: { name: "Unrelated catalog supplier" },
@@ -120,6 +133,20 @@ try {
   const exported = await createComparisonArchive(prisma, project.id);
   assert.equal(exported.format, "cotizfy-comparison");
   assert.equal(exported.version, 1);
+  assert.equal(isComparisonArchiveFilePath("project.cotz"), true);
+  assert.equal(isComparisonArchiveFilePath("PROJECT.COTZ"), true);
+  assert.equal(isComparisonArchiveFilePath("legacy.cotizfy"), true);
+  assert.equal(isComparisonArchiveFilePath("project.json"), false);
+  assert.deepEqual(
+    parseComparisonArchive(JSON.parse(JSON.stringify(exported))),
+    exported,
+  );
+  assert.deepEqual(exported.project, {
+    name: "Archive source",
+    description: "Source description",
+    client: "Example client",
+    currency: "USD",
+  });
   assert.equal(exported.items.length, 3);
   assert.equal(exported.items[0].quotes.length, 2);
   assert.equal(exported.items[1].quotes.length, 1);
@@ -132,6 +159,18 @@ try {
   assert.equal(exportedDecimalQuote.totalPrice, 3.125);
   assert.equal(exportedDecimalQuote.notes, "Decimal quote");
   assert.equal(exported.suppliers.length, 2);
+  assert.deepEqual(
+    exported.suppliers.map((supplier) => supplier.name),
+    ["Supplier One", "Supplier Two"],
+  );
+  assert.equal(exported.suppliers[0].contact, "Alex");
+  assert.equal(exported.suppliers[0].email, "alex@supplier-one.test");
+  assert.equal(exported.suppliers[0].phone, "+1-555-0101");
+  assert.equal(exported.suppliers[0].color, "#0d9488");
+  assert.deepEqual(
+    exported.items.map((item) => item.itemNumber),
+    ["A-1", "A-2", "A-3"],
+  );
 
   assert.throws(
     () => parseComparisonArchive({ ...exported, version: 99 }),
@@ -204,7 +243,14 @@ try {
   });
   assert.ok(recovered);
   assert.equal(recovered.name, "Archive source");
+  assert.equal(recovered.description, "Source description");
+  assert.equal(recovered.client, "Example client");
+  assert.equal(recovered.currency, "USD");
   assert.equal(recovered.items.length, 3);
+  assert.equal(recovered.items[0].itemNumber, "A-1");
+  assert.equal(recovered.items[0].description, "Description A-1");
+  assert.equal(recovered.items[0].quantity, 2.5);
+  assert.equal(recovered.items[0].unit, "m");
   assert.equal(recovered.items[0].quotes.length, 2);
   assert.equal(recovered.items[1].quotes.length, 1);
   assert.equal(recovered.items[2].quotes.length, 0);
@@ -216,9 +262,44 @@ try {
   assert.equal(recoveredDecimalQuote.totalPrice, 3.125);
   assert.equal(recoveredDecimalQuote.notes, "Decimal quote");
   assert.equal(recovered.suppliers.length, 2);
+  assert.deepEqual(
+    recovered.suppliers.map((link) => link.supplier.name),
+    ["Supplier One", "New Imported Supplier"],
+  );
+  assert.equal(recovered.suppliers[0].supplier.contact, "Alex");
+  assert.equal(recovered.suppliers[0].supplier.email, "alex@supplier-one.test");
+  assert.equal(recovered.suppliers[0].supplier.phone, "+1-555-0101");
+  assert.equal(recovered.suppliers[0].supplier.color, "#0d9488");
+  assert.equal(recovered.suppliers[1].supplier.contact, "Taylor");
+  assert.equal(recovered.suppliers[1].supplier.email, "supplier@example.test");
+  assert.equal(recovered.suppliers[1].supplier.phone, "+1-555-0102");
+  assert.equal(recovered.suppliers[1].supplier.color, "#2563eb");
+
+  const conflictingSupplierArchive = structuredClone(exported);
+  conflictingSupplierArchive.suppliers[0].contact = "Contact from project file";
+  const conflictImport = await restoreComparisonArchive(
+    prisma,
+    conflictingSupplierArchive,
+  );
+  const conflictProject = await prisma.project.findUnique({
+    where: { id: conflictImport.projectId },
+    include: {
+      suppliers: { include: { supplier: true }, orderBy: { orderIndex: "asc" } },
+    },
+  });
+  assert.ok(conflictProject);
+  assert.equal(
+    conflictProject.suppliers[0].supplier.contact,
+    "Contact from project file",
+  );
+  assert.equal(
+    (await prisma.supplier.findUnique({ where: { id: firstSupplier.id } }))
+      ?.contact,
+    "Alex",
+  );
 
   console.log(
-    "Comparison archive integration passed: version validation, item and supplier mapping, missing quotes, decimal prices, supplier reuse/creation, SQLite persistence, and reconnect recovery.",
+    "Cotizfy project-file integration passed: .cotz and legacy extension detection, JSON round-trip, metadata preservation, supplier conflict handling, invalid archive validation, SQLite persistence, and reconnect recovery.",
   );
 } catch (error) {
   console.error(error);

@@ -20,6 +20,63 @@ import { useTheme } from "../context/ThemeContext";
 import type { ColorPalette, ThemeMode } from "../../electron/preload/types";
 import { PageHeader } from "../components/common/PageHeader";
 
+const MAX_LOGO_BYTES = 2 * 1024 * 1024;
+async function detectLogoMimeType(file: File): Promise<string | null> {
+  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e &&
+    bytes[3] === 0x47 && bytes[4] === 0x0d && bytes[5] === 0x0a &&
+    bytes[6] === 0x1a && bytes[7] === 0x0a
+  ) return "image/png";
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (
+    bytes.length >= 12 &&
+    String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
+    String.fromCharCode(...bytes.slice(8, 12)) === "WEBP"
+  ) return "image/webp";
+  return null;
+}
+
+function readLogoFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      typeof reader.result === "string"
+        ? resolve(reader.result)
+        : reject(new Error("Invalid logo file"));
+    reader.onerror = () => reject(reader.error || new Error("Could not read logo file"));
+    reader.onabort = () => reject(new Error("Logo file reading was cancelled"));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function validateLogoImage(dataUrl: string): Promise<void> {
+  const image = new Image();
+  await new Promise<void>((resolve, reject) => {
+    image.onload = () => resolve();
+    image.onerror = () => reject(new Error("The selected file could not be loaded as an image"));
+    image.src = dataUrl;
+  });
+  if (!image.naturalWidth || !image.naturalHeight) {
+    throw new Error("The selected file is not a supported image");
+  }
+}
+
+function normalizeLogoDataUrl(rawDataUrl: string, mimeType: string): string {
+  const separator = rawDataUrl.indexOf(",");
+  if (!rawDataUrl.startsWith("data:") || separator < 0) {
+    throw new Error("Invalid logo data URL");
+  }
+  const base64 = rawDataUrl.slice(separator + 1);
+  if (!base64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) {
+    throw new Error("Invalid logo image data");
+  }
+  return `data:${mimeType};base64,${base64}`;
+}
+
 export const SettingsPage: React.FC = () => {
   const { t, i18n } = useTranslation();
   const { theme, effectiveTheme, setTheme, palette, setPalette } = useTheme();
@@ -33,50 +90,78 @@ export const SettingsPage: React.FC = () => {
   const [savedPaletteNotice, setSavedPaletteNotice] = useState<boolean>(false);
   const [companyLogo, setCompanyLogo] = useState<string | null>(null);
   const [logoBusy, setLogoBusy] = useState(false);
-  const [logoNotice, setLogoNotice] = useState<"saved" | "error" | null>(null);
+  const [logoNotice, setLogoNotice] = useState<
+    "saved" | "invalidType" | "tooLarge" | "readError" | "decodeError" | "saveError" | null
+  >(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
+  const logoOperationRef = useRef(0);
 
   useEffect(() => {
-    api.getCompanyLogo().then(setCompanyLogo).catch(() => setCompanyLogo(null));
+    const operation = logoOperationRef.current;
+    api.getCompanyLogo()
+      .then((logo) => {
+        if (operation === logoOperationRef.current) setCompanyLogo(logo);
+      })
+      .catch(() => {
+        if (operation === logoOperationRef.current) setCompanyLogo(null);
+      });
   }, []);
 
   const handleLogoFile = async (file?: File) => {
     if (!file) return;
-    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
-      setLogoNotice("error");
+    if (file.size > MAX_LOGO_BYTES) {
+      setLogoNotice("tooLarge");
+      if (logoInputRef.current) logoInputRef.current.value = "";
       return;
     }
+    const operation = ++logoOperationRef.current;
+    const previousLogo = companyLogo;
     setLogoBusy(true);
     setLogoNotice(null);
+    let failureNotice: "invalidType" | "readError" | "decodeError" | "saveError" = "readError";
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Invalid logo file"));
-        reader.onerror = () => reject(reader.error || new Error("Could not read logo file"));
-        reader.readAsDataURL(file);
-      });
-      if (!(await api.setCompanyLogo(dataUrl))) throw new Error("Could not save logo");
+      const mimeType = await detectLogoMimeType(file);
+      if (!mimeType) {
+        failureNotice = "invalidType";
+        throw new Error("Unsupported logo image format");
+      }
+      const rawDataUrl = await readLogoFile(file);
+      const dataUrl = normalizeLogoDataUrl(rawDataUrl, mimeType);
+      failureNotice = "decodeError";
+      await validateLogoImage(dataUrl);
+      // Show the decoded image immediately; revert to the previous logo if SQLite save fails.
       setCompanyLogo(dataUrl);
-      setLogoNotice("saved");
-    } catch {
-      setLogoNotice("error");
+      failureNotice = "saveError";
+      if (!(await api.setCompanyLogo(dataUrl))) throw new Error("Could not save logo");
+      if (operation === logoOperationRef.current) setLogoNotice("saved");
+    } catch (error) {
+      console.error("Failed to update company logo:", error);
+      if (operation === logoOperationRef.current) {
+        setCompanyLogo(previousLogo);
+        setLogoNotice(failureNotice);
+      }
     } finally {
-      setLogoBusy(false);
+      if (operation === logoOperationRef.current) setLogoBusy(false);
       if (logoInputRef.current) logoInputRef.current.value = "";
     }
   };
 
   const removeCompanyLogo = async () => {
+    const operation = ++logoOperationRef.current;
+    const previousLogo = companyLogo;
     setLogoBusy(true);
     setLogoNotice(null);
+    setCompanyLogo(null);
     try {
       if (!(await api.setCompanyLogo(null))) throw new Error("Could not remove logo");
-      setCompanyLogo(null);
-      setLogoNotice("saved");
+      if (operation === logoOperationRef.current) setLogoNotice("saved");
     } catch {
-      setLogoNotice("error");
+      if (operation === logoOperationRef.current) {
+        setCompanyLogo(previousLogo);
+        setLogoNotice("saveError");
+      }
     } finally {
-      setLogoBusy(false);
+      if (operation === logoOperationRef.current) setLogoBusy(false);
     }
   };
 
@@ -399,7 +484,7 @@ export const SettingsPage: React.FC = () => {
           </div>
         </div>
         <p className="text-xs text-slate-500 dark:text-slate-400">{t("settings.companyLogo.fileHelp")}</p>
-        {logoNotice && <p role={logoNotice === "error" ? "alert" : "status"} className={`text-sm ${logoNotice === "error" ? "text-red-600 dark:text-red-400" : "text-emerald-700 dark:text-emerald-400"}`}>{t(`settings.companyLogo.${logoNotice}`)}</p>}
+        {logoNotice && <p role={logoNotice === "saved" ? "status" : "alert"} className={`text-sm ${logoNotice === "saved" ? "text-emerald-700 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>{t(`settings.companyLogo.${logoNotice}`)}</p>}
       </section>
 
       {/* SQLite & Prisma Database Section */}

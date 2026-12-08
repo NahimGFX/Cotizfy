@@ -1,6 +1,18 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { ColorPalette, ElectronAPI, ThemeMode } from "./types";
 
+const pendingArchivePaths: string[] = [];
+const archivePathListeners = new Set<(filePath: string) => void>();
+
+ipcRenderer.on("comparison:openArchive", (_event, filePath: unknown) => {
+  if (typeof filePath !== "string") return;
+  if (archivePathListeners.size === 0) {
+    pendingArchivePaths.push(filePath);
+    return;
+  }
+  archivePathListeners.forEach((listener) => listener(filePath));
+});
+
 const api: ElectronAPI = {
   getAppVersion: () => ipcRenderer.invoke("app:getVersion"),
   getAppLanguage: () => ipcRenderer.invoke("app:getLanguage"),
@@ -46,6 +58,13 @@ const api: ElectronAPI = {
     ipcRenderer.invoke("comparison:exportArchive", projectId, language),
   importComparisonArchive: (language) =>
     ipcRenderer.invoke("comparison:importArchive", language),
+  importComparisonArchiveFromPath: (filePath, language) =>
+    ipcRenderer.invoke("comparison:importArchiveFromPath", filePath, language),
+  onOpenComparisonArchive: (listener) => {
+    archivePathListeners.add(listener);
+    while (pendingArchivePaths.length) listener(pendingArchivePaths.shift()!);
+    return () => archivePathListeners.delete(listener);
+  },
   getInventoryItems: () => ipcRenderer.invoke("inventory:getAll"),
   saveInventoryItem: (data) => ipcRenderer.invoke("inventory:save", data),
   deleteInventoryItem: (id) => ipcRenderer.invoke("inventory:delete", id),

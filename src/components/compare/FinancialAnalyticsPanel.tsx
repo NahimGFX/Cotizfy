@@ -60,6 +60,7 @@ const MultiSelectFilter: React.FC<{
   options: FilterOption[];
   selectedIds: string[];
   onChange: (ids: string[]) => void;
+  onToggle: (id: string) => void;
   locale: string;
 }> = ({
   label,
@@ -70,6 +71,7 @@ const MultiSelectFilter: React.FC<{
   options,
   selectedIds,
   onChange,
+  onToggle,
   locale,
 }) => {
   const [open, setOpen] = useState(false);
@@ -81,11 +83,13 @@ const MultiSelectFilter: React.FC<{
       .toLocaleLowerCase(locale)
       .includes(search.toLocaleLowerCase(locale)),
   );
-  const allSelected =
-    options.length > 0 && selectedIds.length === options.length;
+  const selectedCount = options.filter((option) =>
+    selectedIds.includes(option.id),
+  ).length;
+  const allSelected = options.length > 0 && selectedCount === options.length;
   const summary = allSelected
     ? allLabel
-    : `${selectedIds.length} / ${options.length}`;
+    : `${selectedCount} / ${options.length}`;
 
   useEffect(() => {
     const closeOutside = (event: MouseEvent) => {
@@ -102,12 +106,7 @@ const MultiSelectFilter: React.FC<{
     };
   }, []);
 
-  const toggle = (id: string) =>
-    onChange(
-      selectedIds.includes(id)
-        ? selectedIds.filter((selected) => selected !== id)
-        : [...selectedIds, id],
-    );
+  const toggle = (id: string) => onToggle(id);
 
   return (
     <div className="relative min-w-0" ref={containerRef}>
@@ -124,7 +123,7 @@ const MultiSelectFilter: React.FC<{
         <span className="truncate font-medium">{summary}</span>
         <span className="flex shrink-0 items-center gap-2 text-xs text-slate-400">
           <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-            {selectedIds.length}
+            {selectedCount}
           </span>
           <ChevronDown
             className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`}
@@ -170,21 +169,19 @@ const MultiSelectFilter: React.FC<{
               visible.map((option) => {
                 const checked = selectedIds.includes(option.id);
                 return (
-                  <label
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={checked}
+                    onClick={() => toggle(option.id)}
                     key={option.id}
-                    className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/70"
+                    className="flex w-full cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 dark:hover:bg-slate-800/70"
                   >
                     <span
                       className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${checked ? "border-teal-600 bg-teal-600 text-white dark:border-teal-400 dark:bg-teal-400 dark:text-slate-950" : "border-slate-300 dark:border-slate-600"}`}
                     >
                       {checked && <Check className="h-3 w-3" />}
                     </span>
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggle(option.id)}
-                      className="sr-only"
-                    />
                     <span className="min-w-0">
                       <span className="block truncate text-xs font-medium text-slate-800 dark:text-slate-100">
                         {option.label}
@@ -195,7 +192,7 @@ const MultiSelectFilter: React.FC<{
                         </span>
                       )}
                     </span>
-                  </label>
+                  </button>
                 );
               })
             ) : (
@@ -311,20 +308,32 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
     value === null ? "—" : formatCurrency(value, currency || "USD", locale);
   const chartWidth = Math.max(560, analysis.suppliers.length * 112);
   const pieDistribution = useMemo(() => {
+    const supplierColorById = new Map(
+      suppliers.map((supplier, index) => [
+        supplier.id,
+        palette === "bolton"
+          ? dataColors[index % dataColors.length]
+          : supplier.color || dataColors[index % dataColors.length],
+      ]),
+    );
     const selectedSuppliers = suppliers
       .filter((supplier) => selectedSupplierIds.includes(supplier.id))
       .map((supplier) => ({
         id: supplier.id,
         name: supplier.name,
-        color: supplier.color,
+        color: supplierColorById.get(supplier.id),
       }));
     return calculateMatrixItemDistribution(items, selectedSuppliers)
       .filter((part) => selectedPieItemIds.includes(part.itemId))
-      .map((part, index) => ({
+      .map((part) => ({
         ...part,
-        color: dataColors[index % dataColors.length],
+        color: supplierColorById.get(part.supplierId) || dataColors[0],
       }));
-  }, [items, suppliers, selectedSupplierIds, selectedPieItemIds, dataColors]);
+  }, [items, suppliers, selectedSupplierIds, selectedPieItemIds, dataColors, palette]);
+  const pieRepresentedPercent = pieDistribution.reduce(
+    (sum, part) => sum + part.sharePercent,
+    0,
+  );
 
   const resetFilters = () => {
     setSelectedSupplierIds(supplierOptions.map((option) => option.id));
@@ -392,6 +401,7 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
         pieDistribution: pieDistribution.map((part) => ({
           itemNumber: part.itemNumber,
           description: part.description,
+          supplierName: part.supplierName,
           total: part.total,
           sharePercent: part.sharePercent,
           color: part.color,
@@ -420,6 +430,7 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
           itemsQuoted: t("financial.columns.itemsQuoted"),
           itemComparison: t("compare.itemComparison"),
           costDistribution: t("financial.costDistribution"),
+          pieRepresentedTotal: t("financial.pieRepresentedTotal"),
           item: t("financial.pdfItem"),
           description: t("excel.description"),
           quantity: t("excel.quantity"),
@@ -525,6 +536,13 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
             options={supplierOptions}
             selectedIds={selectedSupplierIds}
             onChange={setSelectedSupplierIds}
+            onToggle={(id) =>
+              setSelectedSupplierIds((current) =>
+                current.includes(id)
+                  ? current.filter((selected) => selected !== id)
+                  : [...current, id],
+              )
+            }
             locale={locale}
           />
           <MultiSelectFilter
@@ -536,6 +554,13 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
             options={itemOptions}
             selectedIds={selectedPieItemIds}
             onChange={setSelectedPieItemIds}
+            onToggle={(id) =>
+              setSelectedPieItemIds((current) =>
+                current.includes(id)
+                  ? current.filter((selected) => selected !== id)
+                  : [...current, id],
+              )
+            }
             locale={locale}
           />
           <MultiSelectFilter
@@ -547,6 +572,13 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
             options={itemOptions}
             selectedIds={selectedItemIds}
             onChange={setSelectedItemIds}
+            onToggle={(id) =>
+              setSelectedItemIds((current) =>
+                current.includes(id)
+                  ? current.filter((selected) => selected !== id)
+                  : [...current, id],
+              )
+            }
             locale={locale}
           />
         </div>
@@ -711,10 +743,10 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
                           minAngle={2}
                           paddingAngle={1}
                         >
-                          {pieDistribution.map((part, index) => (
+                          {pieDistribution.map((part) => (
                             <Cell
                               key={part.itemId}
-                              fill={dataColors[index % dataColors.length]}
+                              fill={part.color}
                               stroke="var(--bg-card)"
                               strokeWidth={2}
                             />
@@ -734,7 +766,7 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
                     </ResponsiveContainer>
                   </div>
                   <div className="max-h-[290px] min-w-0 space-y-1 overflow-y-auto pr-1">
-                    {pieDistribution.map((part, index) => (
+                    {pieDistribution.map((part) => (
                       <div
                         key={part.itemId}
                         className="flex items-start justify-between gap-2 rounded-lg px-2.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/50"
@@ -744,8 +776,7 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
                           <span
                             className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-sm"
                             style={{
-                              backgroundColor:
-                                dataColors[index % dataColors.length],
+                              backgroundColor: part.color,
                             }}
                           />
                           <div className="min-w-0">
@@ -754,6 +785,9 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
                             </p>
                             <p className="truncate text-[11px] text-slate-500">
                               {part.description}
+                            </p>
+                            <p className="truncate text-[11px] text-slate-500">
+                              {t("financial.pieSupplier")}: {part.supplierName}
                             </p>
                           </div>
                         </div>
@@ -778,6 +812,12 @@ export const FinancialAnalyticsPanel: React.FC<Props> = ({
                   }
                 />
               )}
+              <p className="mt-2 border-t border-slate-100 pt-2 text-xs text-slate-500 dark:border-slate-800">
+                {t("financial.pieRepresentedTotal")}: {" "}
+                <strong className="font-semibold text-slate-800 dark:text-slate-200">
+                  {formatPercent(pieRepresentedPercent / 100, locale)}
+                </strong>
+              </p>
               {analysis.uncoveredItems > 0 && (
                 <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
                   {t("financial.uncoveredParties", {
@@ -990,7 +1030,12 @@ const PartTooltip: React.FC<{
         {t("financial.partShare")}:{" "}
         {formatPercent(part.sharePercent / 100, locale)}
       </p>
-      <p className="mt-1 text-slate-400">{part.supplierName}</p>
+      <p className="text-slate-500">
+        {t("financial.pieSupplier")}: {" "}
+        <span className="font-semibold text-slate-800 dark:text-slate-200">
+          {part.supplierName}
+        </span>
+      </p>
     </div>
   );
 };

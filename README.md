@@ -26,6 +26,7 @@ Todavía no hay capturas de pantalla versionadas en el repositorio. Se pueden ag
 - Validar partidas y precios, e informar sobre columnas incompletas, ITEM repetidos y diferencias entre el total y cantidad × precio unitario.
 - Guardar partidas y cotizaciones en SQLite mediante operaciones transaccionales de Prisma.
 - Comparar precios unitarios y totales, destacar mínimos y empates y señalar partidas sin cotización.
+- Exportar proyectos completos como archivos `.cotz` e importar el archivo para reconstruir el proyecto, sus proveedores asociados, partidas y cotizaciones.
 - Consultar totales cotizados, partidas ganadas, costo estimado comprando cada partida al menor precio disponible y ahorro potencial.
 - Ver gráficos de costos por proveedor, partidas ganadas, diferencias por partida y distribución de cotizaciones en la pantalla de comparación.
 - Agregar, editar y eliminar partidas y cotizaciones desde el editor de matrices.
@@ -37,6 +38,8 @@ Todavía no hay capturas de pantalla versionadas en el repositorio. Se pueden ag
 
 - Una cotización vacía no se importa como una oferta de precio cero. Cuando solo falta el precio unitario o el total, la ausencia se conserva en las notas de la cotización y la comparación omite el campo faltante.
 - ITEM repetidos en un archivo producen advertencias, pero no se deduplican automáticamente.
+- El archivo `.cotz` conserva nombre, descripción, cliente, moneda, proveedores y sus datos de contacto/color, orden de partidas y proveedores asociados, cantidades, unidades y cotizaciones con precios y notas. Al importarlo se crea un proyecto nuevo; no se reutilizan los identificadores ni las fechas internas originales.
+- Los archivos `.cotizfy` exportados por versiones anteriores siguen siendo importables; las exportaciones nuevas usan `.cotz`.
 - Eliminar un proveedor del catálogo también elimina sus cotizaciones relacionadas, conforme a la regla de cascada de `ItemQuote`.
 - Cada grupo de importación debe asignarse a un proveedor distinto. El esquema permite una cotización por combinación de partida y proveedor (`@@unique([itemId, supplierId])`), por lo que no se permiten asignaciones repetidas del mismo proveedor a varios grupos del mismo archivo.
 - La comparación usa los datos asociados al proyecto seleccionado. Los totales de proveedores con distinta cobertura se advierten como no directamente comparables.

@@ -14,17 +14,20 @@ import type {
   SupplierRecord,
 } from "../../../electron/preload/types";
 import { api } from "../../services/api";
+import { ModalDialog } from "../common/ModalDialog";
 
 interface Props {
   project: ProjectSummary;
   onManageSuppliers: () => void;
   onImported: () => void;
+  onClose?: () => void;
 }
 
 export const ExcelImportPanel: React.FC<Props> = ({
   project,
   onManageSuppliers,
   onImported,
+  onClose,
 }) => {
   const { t, i18n } = useTranslation();
   const [selection, setSelection] = useState<ExcelSelection | null>(null);
@@ -224,15 +227,27 @@ export const ExcelImportPanel: React.FC<Props> = ({
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => void chooseFile()}
-          disabled={busy}
-          className="action-primary w-full disabled:opacity-50 sm:w-auto"
-        >
-          <FileSpreadsheet className="h-4 w-4" />
-          {busy ? t("common.loading") : t("excel.choose")}
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void chooseFile()}
+            disabled={busy}
+            className="action-primary w-full disabled:opacity-50 sm:w-auto"
+          >
+            <FileSpreadsheet className="h-4 w-4" />
+            {busy ? t("common.loading") : t("excel.choose")}
+          </button>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t("common.close")}
+              className="icon-button"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
       {error && !selection && (
         <p
@@ -273,32 +288,13 @@ export const ExcelImportPanel: React.FC<Props> = ({
         </div>
       )}
       {selection && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm">
-          <div
-            className={`${card} flex max-h-[94vh] w-full max-w-7xl flex-col overflow-hidden shadow-2xl`}
-          >
-            <div className="flex items-start justify-between border-b border-slate-200 p-5 dark:border-slate-800">
-              <div>
-                <h3 className="text-lg font-bold">{t("excel.preview")}</h3>
-                <p className="text-sm text-slate-500">
-                  {selection.fileName} ·{" "}
-                  {t("excel.rowsDetected", {
-                    count: selection.preview.rows.length,
-                  })}{" "}
-                  ·{" "}
-                  {t("excel.groupsDetected", {
-                    count: selection.preview.groups.length,
-                  })}
-                </p>
-              </div>
-              <button
-                onClick={close}
-                aria-label={t("common.close")}
-                className="rounded-lg p-2 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+        <ModalDialog
+          title={t("excel.preview")}
+          description={`${selection.fileName} · ${t("excel.rowsDetected", { count: selection.preview.rows.length })} · ${t("excel.groupsDetected", { count: selection.preview.groups.length })}`}
+          onClose={close}
+          width="wide"
+          bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden p-0"
+        >
             <ol
               aria-label={t("excel.preview")}
               className="grid grid-cols-2 gap-2 border-b border-slate-200 bg-slate-50/70 px-5 py-3 dark:border-slate-800 dark:bg-slate-900/70 sm:grid-cols-4"
@@ -330,7 +326,7 @@ export const ExcelImportPanel: React.FC<Props> = ({
                 },
               )}
             </ol>
-            <div className="flex-1 space-y-4 overflow-auto p-5">
+            <div className="min-h-0 flex-1 space-y-4 overflow-auto p-5">
               {selection.preview.groups.length > 0 && (
                 <section className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
                   <div>
@@ -582,8 +578,7 @@ export const ExcelImportPanel: React.FC<Props> = ({
                 </button>
               </div>
             </div>
-          </div>
-        </div>
+        </ModalDialog>
       )}
     </section>
   );

@@ -9,8 +9,10 @@ import {
   ExternalLink,
   Trash2,
   Pencil,
+  FileUp,
 } from "lucide-react";
 import type { ProjectSummary } from "../../electron/preload/types";
+import { api } from "../services/api";
 import { formatDate } from "../utils/formatters";
 import { PageHeader } from "../components/common/PageHeader";
 import { EmptyState } from "../components/common/EmptyState";
@@ -22,6 +24,7 @@ interface ProjectsPageProps {
   onSelectProject: (projectId: string) => void;
   onEditProject: (project: ProjectSummary) => void;
   onDeleteProject: (project: ProjectSummary) => void;
+  onImportComplete: () => void | Promise<void>;
 }
 
 export const ProjectsPage: React.FC<ProjectsPageProps> = ({
@@ -31,9 +34,52 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
   onSelectProject,
   onEditProject,
   onDeleteProject,
+  onImportComplete,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [searchTerm, setSearchTerm] = useState("");
+  const [importingProjectFile, setImportingProjectFile] = useState(false);
+  const [projectFileFeedback, setProjectFileFeedback] = useState<{
+    success: boolean;
+    message: string;
+  } | null>(null);
+
+  const importProjectFile = async () => {
+    if (importingProjectFile) return;
+    setImportingProjectFile(true);
+    setProjectFileFeedback(null);
+    try {
+      const result = await api.importComparisonArchive(
+        i18n.language === "en" ? "en" : "es",
+      );
+      if (!result.success) {
+        setProjectFileFeedback({
+          success: false,
+          message: result.error || t("compare.archiveImportError"),
+        });
+      } else if (result.data?.imported && result.data.projectId) {
+        await onImportComplete();
+        setProjectFileFeedback({
+          success: true,
+          message: t("compare.archiveImportSuccess", {
+            project: result.data.projectName,
+            items: result.data.itemCount,
+            suppliers: result.data.supplierCount,
+          }),
+        });
+      }
+    } catch (error) {
+      setProjectFileFeedback({
+        success: false,
+        message:
+          error instanceof Error
+            ? error.message
+            : t("compare.archiveImportError"),
+      });
+    } finally {
+      setImportingProjectFile(false);
+    }
+  };
 
   const filteredProjects = projects.filter((p) => {
     const term = searchTerm.toLowerCase();
@@ -49,15 +95,39 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
         title={t("projects.title")}
         description={t("projects.subtitle")}
         action={
-          <button
-            onClick={onOpenCreateModal}
-            className="action-primary w-full sm:w-auto"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{t("projects.createButton")}</span>
-          </button>
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+            <button
+              type="button"
+              onClick={() => void importProjectFile()}
+              disabled={importingProjectFile}
+              className="action-secondary w-full disabled:opacity-50 sm:w-auto"
+            >
+              <FileUp className="h-4 w-4" />
+              <span>
+                {importingProjectFile
+                  ? t("common.loading")
+                  : t("compare.importArchive")}
+              </span>
+            </button>
+            <button
+              onClick={onOpenCreateModal}
+              className="action-primary w-full sm:w-auto"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{t("projects.createButton")}</span>
+            </button>
+          </div>
         }
       />
+
+      {projectFileFeedback && (
+        <p
+          role={projectFileFeedback.success ? "status" : "alert"}
+          className={`rounded-xl border px-4 py-3 text-sm ${projectFileFeedback.success ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200" : "border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200"}`}
+        >
+          {projectFileFeedback.message}
+        </p>
+      )}
 
       {/* Filter and search bar */}
       <div className="relative">

@@ -64,6 +64,11 @@ const dummyApi: ElectronAPI = {
     success: false,
     error: "Comparison archives are only available in the desktop app.",
   }),
+  importComparisonArchiveFromPath: async () => ({
+    success: false,
+    error: "Project files are only available in the desktop app.",
+  }),
+  onOpenComparisonArchive: () => () => {},
   getInventoryItems: async () => ({ success: true, data: [] }),
   saveInventoryItem: async (data) => ({
     success: true,

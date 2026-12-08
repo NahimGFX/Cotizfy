@@ -1,11 +1,12 @@
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Plus, Pencil, Trash2, Tags, X } from "lucide-react";
+import { Plus, Pencil, Trash2, Tags } from "lucide-react";
 import type {
   ProjectBudgetItem,
   SupplierRecord,
 } from "../../../electron/preload/types";
 import { api } from "../../services/api";
+import { ModalDialog } from "../common/ModalDialog";
 
 interface Props {
   projectId: string;
@@ -296,35 +297,17 @@ export const MatrixEditor: React.FC<Props> = ({
       </div>
 
       {(itemTarget !== null || quoteTarget !== null) && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) close();
-          }}
+        <ModalDialog
+          title={
+            quoteTarget
+              ? t("matrix.manageQuotes")
+              : itemTarget === "new"
+                ? t("matrix.addItem")
+                : t("matrix.editItem")
+          }
+          onClose={close}
+          width="lg"
         >
-          <section
-            role="dialog"
-            aria-modal="true"
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
-          >
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
-                {quoteTarget
-                  ? t("matrix.manageQuotes")
-                  : itemTarget === "new"
-                    ? t("matrix.addItem")
-                    : t("matrix.editItem")}
-              </h3>
-              <button
-                type="button"
-                onClick={close}
-                className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                aria-label={t("common.close")}
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
             {error && (
               <p
                 role="alert"
@@ -461,8 +444,7 @@ export const MatrixEditor: React.FC<Props> = ({
                 </div>
               </form>
             )}
-          </section>
-        </div>
+        </ModalDialog>
       )}
     </>
   );

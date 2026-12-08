@@ -115,6 +115,11 @@ try {
     ["one", "partial"].includes(part.itemId),
   );
   assert.equal(filteredPieItems.length, 2);
+  assert.equal(
+    fullMatrixDistribution.find((part) => part.itemId === "one").supplierName,
+    "A",
+    "each pie segment identifies the supplier with the lowest item total",
+  );
   assert.ok(
     Math.abs(
       filteredPieItems.find((part) => part.itemId === "one").sharePercent -
@@ -131,6 +136,13 @@ try {
   assert.ok(
     filteredPieItems.reduce((sum, part) => sum + part.sharePercent, 0) < 100,
     "filtering pie items does not renormalize the complete-matrix percentages",
+  );
+  assert.ok(
+    Math.abs(
+      filteredPieItems.reduce((sum, part) => sum + part.sharePercent, 0) -
+        (2.5 / 7.5) * 100,
+    ) < 1e-10,
+    "the displayed filtered-percentage sum uses the complete matrix reference",
   );
   assert.equal(allSelected.distribution.length, 3);
   assert.deepEqual(

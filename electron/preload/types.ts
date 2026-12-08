@@ -146,6 +146,7 @@ export interface AnalysisPdfReportData {
   pieDistribution: {
     itemNumber: string;
     description: string;
+    supplierName: string;
     total: number;
     sharePercent: number;
     color: string;
@@ -174,6 +175,7 @@ export interface AnalysisPdfReportData {
     itemsQuoted: string;
     itemComparison: string;
     costDistribution: string;
+    pieRepresentedTotal: string;
     item: string;
     description: string;
     quantity: string;
@@ -284,6 +286,19 @@ export interface ElectronAPI {
       supplierCount?: number;
     }>
   >;
+  importComparisonArchiveFromPath: (
+    filePath: string,
+    language: "es" | "en",
+  ) => Promise<
+    IpcResponse<{
+      imported: boolean;
+      projectId?: string;
+      projectName?: string;
+      itemCount?: number;
+      supplierCount?: number;
+    }>
+  >;
+  onOpenComparisonArchive: (listener: (filePath: string) => void) => () => void;
   getInventoryItems: () => Promise<IpcResponse<InventoryItemRecord[]>>;
   saveInventoryItem: (data: {
     id?: string;
